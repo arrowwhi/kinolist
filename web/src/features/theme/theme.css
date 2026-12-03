@@ -1,20 +1,120 @@
-/* Небольшая круглая кнопка в правом верхнем углу основных экранов,
-   по центру строки заголовка. */
+/* Переключатель темы (Figma, «Button / Theme toggle») стоит в правом
+   верхнем углу главной, в строке заголовка. В раскладке он
+   всегда занимает высоту свёрнутой кнопки, поэтому раскрытая карточка
+   ничего не сдвигает по вертикали. */
 .theme-toggle {
+  position: relative;
   flex: none;
+  width: 36px;
+  height: 36px;
+}
+/* Пока карточка раскрыта, место под неё отдаёт строка заголовка: длинное
+   приветствие обрезается многоточием, а не уходит под карточку. Отступ
+   строки (12px) на это время сжат до 2px — иначе на ширине 375px
+   обрезалось бы и обычное «Привет, Иван!». */
+.theme-toggle[data-open] {
+  width: 134px;
+  margin-left: -10px;
+}
+.theme-toggle__button {
+  position: absolute;
+  top: 0;
+  right: 0;
   width: 36px;
   height: 36px;
   padding: 0;
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  border-radius: 999px;
   background: var(--color-surface);
-  box-shadow: inset 0 0 0 1px var(--color-raised);
+  box-shadow: inset 0 0 0 1px var(--color-control-edge);
+  color: var(--color-accent-text);
+  -webkit-tap-highlight-color: transparent;
+}
+.theme-toggle[data-open] .theme-toggle__button {
+  visibility: hidden;
+}
+.theme-toggle__button:active {
+  opacity: 0.7;
+}
+/* Зона нажатия 44×44 при видимом размере 36×36. */
+.theme-toggle__button::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+/* Карточка лежит поверх экрана, её верхний правый угол совпадает со
+   свёрнутой кнопкой. Обводка — внутренняя тень: в размер 134×63 не входит. */
+.theme-toggle__card {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  right: 0;
+  padding: 3px 3px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--color-control-edge),
+    0 6px 20px var(--color-shadow);
+  transform-origin: top right;
+  animation: theme-toggle-in 140ms ease-out;
+}
+@keyframes theme-toggle-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+.theme-toggle__modes {
+  display: flex;
+  gap: 4px;
+}
+.theme-toggle__modes > button {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 30px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--color-muted);
+  -webkit-tap-highlight-color: transparent;
+}
+.theme-toggle__modes > button[aria-checked='true'] {
+  background: var(--color-raised);
   color: var(--color-accent-text);
 }
-[data-theme='light'] .theme-toggle {
-  color: var(--color-text);
-}
-.theme-toggle:active {
+.theme-toggle__modes > button:active {
   opacity: 0.7;
+}
+/* Пилюли 40×30 с шагом 44: зоны нажатия 44×44 встык, без пересечений. */
+.theme-toggle__modes > button::after {
+  content: '';
+  position: absolute;
+  inset: -7px -2px;
+}
+.theme-toggle__caption {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+/* Обводка фокуса читается в обеих темах и не вылезает за карточку. */
+.theme-toggle__button:focus-visible {
+  outline-color: var(--color-accent-text);
+  outline-offset: 2px;
+}
+.theme-toggle__modes > button:focus-visible {
+  outline-color: var(--color-accent-text);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle__card {
+    animation: none;
+  }
 }

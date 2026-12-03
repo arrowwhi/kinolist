@@ -5,6 +5,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Кинолист</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>
+      // Тема до первой отрисовки, чтобы она не мигала при запуске. Повторяет
+      // parseThemePref/resolveTheme из src/shared/lib/theme.ts: явный выбор,
+      // иначе тема Telegram, вне Telegram — системная, по умолчанию тёмная.
+      ;(function () {
+        var theme = null
+        try {
+          theme = localStorage.getItem('kinolist.theme')
+        } catch (e) {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = 'dark'
+          try {
+            var app = window.Telegram && window.Telegram.WebApp
+            if (app && app.initData) {
+              if (app.colorScheme === 'light') theme = 'light'
+            } else if (matchMedia('(prefers-color-scheme: light)').matches) {
+              theme = 'light'
+            }
+          } catch (e) {}
+        }
+        document.documentElement.setAttribute('data-theme', theme)
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

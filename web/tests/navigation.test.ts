@@ -1,7 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { home, routeFromHash } from '../src/app/route.ts'
-import { catalogPath, parseCatalogRoute } from '../src/shared/lib/navigation.ts'
+import {
+  catalogPath,
+  parseCatalogRoute,
+  parsePeopleRoute,
+  peopleBase,
+} from '../src/shared/lib/navigation.ts'
+import { shellTabs } from '../src/widgets/app-shell/tabs.ts'
 
 test('Telegram launch hash opens home instead of the not-found page', () => {
   assert.equal(
@@ -75,4 +81,27 @@ test('malformed catalog routes are rejected', () => {
     parseCatalogRoute('/catalog/tmdb/movie/1?director=abc')?.directorId,
     undefined,
   )
+})
+
+test('bottom bar has five sections in the design order and every tab opens its list', () => {
+  assert.deepEqual(
+    shellTabs.map((tab) => tab.key),
+    ['want_to_watch', 'watched', 'genres', 'directors', 'actors'],
+  )
+  // Подписей на панели нет: название раздела обязательно для aria-label.
+  for (const tab of shellTabs) {
+    assert.ok(tab.label.trim())
+    assert.equal(routeFromHash(`#${tab.path}`), tab.path)
+  }
+  const path = (key: string) => shellTabs.find((tab) => tab.key === key)?.path
+  assert.equal(path('directors'), peopleBase.director)
+  assert.equal(path('actors'), peopleBase.actor)
+  assert.deepEqual(parsePeopleRoute(path('directors') ?? ''), {
+    kind: 'director',
+    page: 'list',
+  })
+  assert.deepEqual(parsePeopleRoute(path('actors') ?? ''), {
+    kind: 'actor',
+    page: 'list',
+  })
 })

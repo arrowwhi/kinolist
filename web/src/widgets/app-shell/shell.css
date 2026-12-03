@@ -24,7 +24,8 @@
   padding-top: calc(var(--app-top-inset) + 12px);
 }
 .app-shell--pinned {
-  /* 52 — высота панели, 24 — отступ от края, 16 — воздух над ней. */
+  /* 52 — высота панели, 24 — отступ от края, 16 — воздух над ней (в макете
+     нижний отступ экрана с панелью — 92). */
   padding-bottom: calc(92px + var(--app-bottom-inset));
 }
 .telegram-header {
@@ -65,14 +66,21 @@
   justify-content: space-between;
   gap: 12px;
 }
+/* Заголовок рядом с переключателем темы — в одну строку: длинное имя
+   обрезается многоточием и не уходит под кнопку или раскрытую карточку. */
 .page-heading__title > h1 {
   min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .page-heading > p {
   font-size: 13px;
 }
-/* Нижняя панель закреплена у края экрана: вкладки и круглая «+» в одну
-   строку. Градиент под ней отделяет панель от прокручиваемого списка. */
+/* Нижняя панель закреплена у края экрана (Figma, «Navigation / Bottom
+   bar»): капсула с пятью вкладками-иконками и круглая «+» в одну строку.
+   Градиент под ней гасит прокручиваемый список — в макете это слой
+   «Подложка»: фон экрана, плотный с 45 % высоты. */
 .bottom-bar {
   position: fixed;
   z-index: 10;
@@ -99,30 +107,35 @@
   height: 52px;
   padding: 4px;
   display: flex;
-  justify-content: space-between;
   gap: 2px;
-  border-radius: 26px;
+  border-radius: 999px;
   background: var(--color-surface);
   box-shadow:
     inset 0 0 0 1px var(--color-edge),
     0 6px 20px var(--color-shadow);
 }
+/* Пять равных вкладок: зона нажатия 53×44 при ширине экрана 390. */
 .bottom-nav > a {
+  flex: 1 1 0;
   min-width: 0;
-  padding: 0 10px;
-  display: flex;
-  align-items: center;
-  border-radius: 22px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
   color: var(--color-muted);
-  text-decoration: none;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 500;
+  -webkit-tap-highlight-color: transparent;
 }
 .bottom-nav > a[aria-current='page'] {
   background: var(--color-raised);
   color: var(--color-accent-text);
-  font-weight: 600;
+}
+.bottom-nav > a:active {
+  opacity: 0.8;
+}
+/* Обводка фокуса не вылезает за капсулу и читается в обеих темах. */
+.bottom-nav > a:focus-visible {
+  outline-color: var(--color-accent-text);
+  outline-offset: -2px;
 }
 .bottom-add {
   flex: none;
@@ -140,15 +153,18 @@
 .bottom-add:active {
   opacity: 0.8;
 }
-/* На узких телефонах (iPhone SE и уже) три вкладки и «+» иначе не
-   помещаются: «Просмотрено» обрезается. */
+/* Акцентная обводка на светлом фоне не видна — берём цвет акцентного текста. */
+.bottom-add:focus-visible {
+  outline-color: var(--color-accent-text);
+}
+/* На узких телефонах (iPhone SE и уже) поля и зазоры меньше, чтобы вкладка
+   осталась не уже 44 px. */
 @media (max-width: 359px) {
   .bottom-bar {
     padding-left: 16px;
     padding-right: 16px;
   }
-  .bottom-nav > a {
-    padding: 0 6px;
-    font-size: 12px;
+  .bottom-nav {
+    gap: 0;
   }
 }

@@ -30,7 +30,7 @@ function personMeta(person: PersonSearchResult) {
     .join(' · ')
 }
 
-// Экраны «25 · Добавить режиссёра» и «32 · Добавить актёра».
+// Экраны «23 · Добавить режиссёра» и «32 · Добавить актёра».
 export function AddPersonPage({
   section,
   initialQuery,

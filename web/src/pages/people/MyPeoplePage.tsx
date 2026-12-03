@@ -22,7 +22,7 @@ export const defaultMyPeople: MyPeoplePreferences = {
   search: '',
 }
 
-// Экраны «22 · Мои режиссёры» и «30 · Мои актёры».
+// Экраны «20 · Мои режиссёры» и «30 · Мои актёры».
 export function MyPeoplePage({
   section,
   value,
@@ -56,15 +56,42 @@ export function MyPeoplePage({
       subtitle={text.subtitle}
       navigate={navigate}
       onBack={back}
-      floating={
+      tab={section.kind === 'director' ? 'directors' : 'actors'}
+    >
+      {/* Строка «Поиск и добавление»: человека добавляет кнопка-иконка
+          справа от поиска, «+» нижней панели — всегда фильм. */}
+      <div className="field-row">
+        <Field
+          type="search"
+          placeholder={text.searchPlaceholder}
+          aria-label={text.searchPlaceholder}
+          value={value.search}
+          onChange={(e) => onChange({ ...value, search: e.target.value })}
+        />
         <Button
-          className="button--pill"
+          variant="secondary"
+          className="button--icon"
+          aria-label={text.addAction}
+          title={text.addAction}
           onClick={() => navigate(addPersonPath(section.kind))}
         >
-          {text.add}
+          <svg
+            viewBox="0 0 22 22"
+            width="22"
+            height="22"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.65"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="8.75" cy="7" r="3.25" />
+            <path d="M2.75 18.25C2.75 15.05 5.35 12.75 8.75 12.75C9.85 12.75 10.85 12.99 11.75 13.43" />
+            <path d="M16.5 12.5V19M13.25 15.75H19.75" />
+          </svg>
         </Button>
-      }
-    >
+      </div>
       <div className="chips" role="group" aria-label={text.scopeLabel}>
         {(
           [
@@ -87,13 +114,6 @@ export function MyPeoplePage({
           </Chip>
         ))}
       </div>
-      <Field
-        type="search"
-        placeholder={text.searchPlaceholder}
-        aria-label={text.searchPlaceholder}
-        value={value.search}
-        onChange={(e) => onChange({ ...value, search: e.target.value })}
-      />
       <div className="chips" role="group" aria-label={text.sortLabel}>
         {(
           [

@@ -1,6 +1,6 @@
 /* Semantic roles are the only colours used by UI components.
-   Тема — атрибут data-theme на <html> (shared/lib/theme.ts); тёмная по
-   умолчанию. Палитра светлой — в Figma, секция «Светлая тема · токены». */
+   Тема — атрибут data-theme на <html> (shared/lib/themeController.ts);
+   без атрибута — тёмная. Палитра светлой — в Figma, секция «Светлая тема · токены». */
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
@@ -16,6 +16,8 @@
   --color-border: #343c31;
   /* Обводка карточек и полей: нужна только на светлом фоне. */
   --color-edge: transparent;
+  /* Обводка плавающих элементов управления (переключатель темы). */
+  --color-control-edge: #343c31;
   --color-shadow: rgb(0 0 0 / 40%);
   --color-danger: #f1a7a0;
   --color-danger-bg: #3c2422;
@@ -44,6 +46,7 @@
   --color-accent-text: #4f6b16;
   --color-border: #c9d0c0;
   --color-edge: #dde2d5;
+  --color-control-edge: #dde2d5;
   --color-shadow: rgb(27 33 22 / 10%);
   --color-danger: #9f302a;
   --color-danger-bg: #fbe9e6;

@@ -6,6 +6,9 @@ import {
   insideTelegram,
   useTelegramBackButton,
 } from '../../shared/lib/telegram'
+import { NavIcon } from './NavIcon'
+import { shellTabs } from './tabs'
+import type { ShellTab } from './tabs'
 export function Shell({
   title,
   subtitle,
@@ -22,9 +25,10 @@ export function Shell({
   onBack?: () => void
   // Действие, закреплённое у нижнего края на экранах без вкладок.
   floating?: ReactNode
-  tab?: 'want_to_watch' | 'watched' | 'genres'
+  // Активная вкладка нижней панели; без неё панели на экране нет.
+  tab?: ShellTab
   navigate: Navigate
-  // Переключатель темы — только на основных экранах, не на вложенных.
+  // Переключатель темы — только на главной, справа от приветствия.
   themeToggle?: boolean
 }) {
   useTelegramBackButton(onBack)
@@ -72,16 +76,12 @@ export function Shell({
       {tab && (
         <footer className="bottom-bar">
           <nav aria-label="Основная навигация" className="bottom-nav">
-            {(
-              [
-                ['want_to_watch', 'На потом', '/collection/want_to_watch'],
-                ['watched', 'Просмотрено', '/collection/watched'],
-                ['genres', 'Жанры', '/genres'],
-              ] as const
-            ).map(([key, name, path]) => (
+            {shellTabs.map(({ key, label, path }) => (
               <a
                 key={key}
                 href={`#${path}`}
+                aria-label={label}
+                title={label}
                 aria-current={tab === key ? 'page' : undefined}
                 onClick={(e) => {
                   e.preventDefault()
@@ -89,7 +89,7 @@ export function Shell({
                   navigate(path)
                 }}
               >
-                {name}
+                <NavIcon tab={key} />
               </a>
             ))}
           </nav>
@@ -97,14 +97,15 @@ export function Shell({
             type="button"
             className="bottom-add"
             aria-label="Добавить фильм или сериал"
+            title="Добавить фильм или сериал"
             onClick={() => {
               haptic('light')
               navigate('/add')
             }}
           >
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
               <path
-                d="M12 4v16M4 12h16"
+                d="M9 1.25v15.5M1.25 9h15.5"
                 stroke="currentColor"
                 strokeWidth="2.5"
                 strokeLinecap="round"

@@ -42,7 +42,7 @@ const sortLabels: Record<FilmographySort, string> = {
   user_rating: 'По моей оценке',
 }
 
-// Экраны «23 · Профиль режиссёра» и «31 · Профиль актёра».
+// Экраны «21 · Профиль режиссёра» и «31 · Профиль актёра».
 export function PersonProfilePage({
   section,
   id,

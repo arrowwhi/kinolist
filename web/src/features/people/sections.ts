@@ -18,7 +18,6 @@ export interface PeopleSection {
   list: {
     title: string
     subtitle: string
-    add: string
     scopeLabel: string
     searchPlaceholder: string
     sortLabel: string
@@ -61,7 +60,6 @@ export const directorSection: PeopleSection = {
   list: {
     title: 'Режиссёры',
     subtitle: 'Следи за любимыми авторами и смотри их фильмографию целиком.',
-    add: '＋ Добавить режиссёра',
     scopeLabel: 'Какие режиссёры',
     searchPlaceholder: 'Поиск среди моих режиссёров',
     sortLabel: 'Сортировка режиссёров',
@@ -107,7 +105,6 @@ export const actorSection: PeopleSection = {
   list: {
     title: 'Актёры',
     subtitle: 'Следи за любимыми актёрами и смотри все их роли.',
-    add: '＋ Добавить актёра',
     scopeLabel: 'Какие актёры',
     searchPlaceholder: 'Поиск среди моих актёров',
     sortLabel: 'Сортировка актёров',

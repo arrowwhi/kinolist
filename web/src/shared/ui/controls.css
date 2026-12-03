@@ -43,6 +43,33 @@
   border-radius: 24px;
   box-shadow: 0 8px 24px var(--color-shadow);
 }
+/* Квадратная кнопка-иконка 48×48 (Figma, «Button / Icon»). */
+.button--icon {
+  flex: none;
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+}
+/* Обводка фокуса читается в обеих темах. */
+.button--icon:focus-visible {
+  outline-color: var(--color-accent-text);
+}
+/* Поле и кнопка-иконка справа от него в одну строку. */
+.field-row {
+  display: flex;
+  gap: 8px;
+}
+.field-row > .field-label {
+  flex: 1;
+}
+/* Длинная подсказка в укороченном поле обрезается многоточием. Радиус и
+   боковые поля — как у «Field / Search» в макете и у кнопки рядом. */
+.field-row .field {
+  padding-left: 16px;
+  padding-right: 16px;
+  border-radius: var(--radius-md);
+  text-overflow: ellipsis;
+}
 .button--danger {
   color: var(--color-danger);
   background: var(--color-danger-bg);
