@@ -4,21 +4,30 @@ export function EmptyState({
   description,
   action,
   onAction,
+  symbol = '◷',
+  primary = false,
 }: {
   title: string
   description?: string
   action?: string
   onAction?: () => void
+  symbol?: string
+  // Акцентная кнопка по ширине текста вместо вторичной на всю ширину.
+  primary?: boolean
 }) {
   return (
     <div className="empty-state">
       <span className="empty-state__symbol" aria-hidden="true">
-        ◷
+        {symbol}
       </span>
       <h2>{title}</h2>
       {description && <p className="muted">{description}</p>}
       {action && (
-        <Button variant="secondary" onClick={onAction}>
+        <Button
+          variant={primary ? 'primary' : 'secondary'}
+          className={primary ? 'empty-state__action' : ''}
+          onClick={onAction}
+        >
           {action}
         </Button>
       )}

@@ -5,7 +5,7 @@ import { SectionLink } from '../../features/navigation/SectionLink'
 import { GlobalStatistics } from '../../features/collection/GlobalStatistics'
 import { useResource } from '../../shared/hooks/useResource'
 import { Button } from '../../shared/ui/Button'
-import { greeting } from './model'
+import { greeting, tagsDescription } from './model'
 export function HomePage({
   navigate,
   revision,
@@ -14,6 +14,9 @@ export function HomePage({
   revision: number
 }) {
   const { data: user } = useResource((signal) => api.me(signal), 'me')
+  // Один запрос статистики на главную: и для блока «Вся коллекция»,
+  // и для числа тегов.
+  const statistics = useResource((signal) => api.statistics(signal), revision)
   return (
     <Shell
       title={greeting(user?.first_name)}
@@ -67,8 +70,15 @@ export function HomePage({
           to="/actors"
           navigate={navigate}
         />
+        <SectionLink
+          title="Теги"
+          description={tagsDescription(statistics.data?.tag_count)}
+          action="Открыть теги"
+          to="/tags"
+          navigate={navigate}
+        />
       </section>
-      <GlobalStatistics revision={revision} />
+      <GlobalStatistics resource={statistics} />
     </Shell>
   )
 }

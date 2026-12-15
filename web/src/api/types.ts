@@ -84,7 +84,22 @@ export interface UserMovie {
   source_url?: string
   added_at: string
   watched_at?: string
+  // Личные теги фильма в порядке сервера; без тегов — пустой массив.
+  tags: MovieTag[]
 }
+
+// Личный тег пользователя. Сервер отдаёт теги уже отсортированными:
+// избранные, затем по числу фильмов, затем по названию.
+export interface Tag {
+  id: number
+  name: string
+  // Без своего эмодзи сервер подставляет 🏷️.
+  emoji: string
+  is_favorite: boolean
+  want_to_watch_count: number
+  watched_count: number
+}
+export type MovieTag = Pick<Tag, 'id' | 'name' | 'emoji' | 'is_favorite'>
 
 export interface MovieList {
   items: UserMovie[]
@@ -154,4 +169,5 @@ export interface Statistics {
   total_count: number
   want_to_watch_count: number
   watched_count: number
+  tag_count: number
 }

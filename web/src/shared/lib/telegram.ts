@@ -42,6 +42,20 @@ export function haptic(type: 'select' | 'success' | 'error' | 'light') {
     else feedback.notificationOccurred(type)
   })
 }
+// Нативное подтверждение Telegram (showConfirm, с 6.2); вне Telegram и на
+// старых клиентах — window.confirm.
+export function confirmAction(message: string): Promise<boolean> {
+  const app = webApp()
+  if (insideTelegram() && app?.showConfirm && app.isVersionAtLeast?.('6.2'))
+    return new Promise((resolve) => {
+      try {
+        app.showConfirm!(message, (ok) => resolve(ok))
+      } catch {
+        resolve(window.confirm(message))
+      }
+    })
+  return Promise.resolve(window.confirm(message))
+}
 // Кнопка «Вставить». Внутри Telegram буфер читает сам клиент: текст
 // приходит сразу, без второго системного пузыря «Вставить», который
 // WebView показывает на navigator.clipboard.readText(). Вне Telegram

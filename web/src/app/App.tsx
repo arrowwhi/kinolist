@@ -14,7 +14,11 @@ import { defaultFilmography } from '../features/people/filmography'
 import type { FilmographyPreferences } from '../features/people/filmography'
 import { peopleSections } from '../features/people/sections'
 import { home } from './route'
-import { parseCatalogRoute, parsePeopleRoute } from '../shared/lib/navigation'
+import {
+  parseCatalogRoute,
+  parsePeopleRoute,
+  parseTagRoute,
+} from '../shared/lib/navigation'
 import type { PersonKind } from '../shared/lib/navigation'
 import { useNavigation } from './navigation'
 import { Shell } from '../widgets/app-shell/Shell'
@@ -32,6 +36,11 @@ import { AddMoviePage } from '../pages/add-movie/AddMoviePage'
 import { CatalogMoviePage } from '../pages/catalog/CatalogMoviePage'
 import { useRecentCandidates } from '../features/add-movie/useRecentCandidates'
 import { defaultFilters, directorFilters } from '../features/collection/model'
+import { addTagId } from '../features/tags/model'
+import { TagsPage } from '../pages/tags/TagsPage'
+import { TagFormPage } from '../pages/tags/TagFormPage'
+import { TagMoviesPage } from '../pages/tags/TagMoviesPage'
+import { MovieTagsPage } from '../pages/movie/MovieTagsPage'
 export function App() {
   const { location, navigate, back } = useNavigation()
   const history = useRecentCandidates()
@@ -50,6 +59,9 @@ export function App() {
   const [preferences, setPreferences] = useState<
     Record<string, CollectionPreferences>
   >({})
+  // Черновики выбора тегов фильма по id фильма: переживают переход
+  // к созданию нового тега.
+  const [tagDrafts, setTagDrafts] = useState<Record<number, number[]>>({})
   const path = location.split('?')[0]
   const params = new URLSearchParams(location.split('?')[1])
   const goHome = useCallback(() => navigate(home, true), [navigate])
@@ -62,11 +74,44 @@ export function App() {
     timer.current = window.setTimeout(() => setToast(''), 3000)
   }, [])
   useEffect(() => () => window.clearTimeout(timer.current), [])
-  const routeMatch = path.match(/^\/movie\/(\d+)(?:\/(note|rate))?$/)
+  const routeMatch = path.match(/^\/movie\/(\d+)(?:\/(note|rate|tags))?$/)
   const directorMatch = path.match(/^\/directors\/(\d+)$/)
   const genreMatch = path.match(/^\/genres\/(\d+)$/)
   const peopleRoute = parsePeopleRoute(path)
   const catalogRoute = parseCatalogRoute(location)
+  const tagRoute = parseTagRoute(path)
+  // Удалённый тег пропадает из фильтров всех списков и из черновиков.
+  const forgetTag = (id: number) => {
+    setPreferences((previous) =>
+      Object.fromEntries(
+        Object.entries(previous).map(([key, value]) => [
+          key,
+          {
+            ...value,
+            filters: {
+              ...value.filters,
+              tagIds: value.filters.tagIds.filter((x) => x !== id),
+            },
+          },
+        ]),
+      ),
+    )
+    setTagDrafts((previous) =>
+      Object.fromEntries(
+        Object.entries(previous).map(([key, ids]) => [
+          key,
+          ids.filter((x) => x !== id),
+        ]),
+      ),
+    )
+  }
+  const setTagDraft = (movieId: number, ids: number[] | undefined) =>
+    setTagDrafts((previous) => {
+      const next = { ...previous }
+      if (ids) next[movieId] = ids
+      else delete next[movieId]
+      return next
+    })
   let content
   if (path === home)
     content = <HomePage navigate={navigate} revision={revision} />
@@ -130,13 +175,67 @@ export function App() {
   else if (routeMatch && Number(routeMatch[1]) > 0) {
     const props = { id: Number(routeMatch[1]), navigate, back, changed }
     content =
-      routeMatch[2] === 'note' ? (
+      routeMatch[2] === 'tags' ? (
+        <MovieTagsPage
+          {...props}
+          draft={tagDrafts[props.id]}
+          onDraft={(ids) => setTagDraft(props.id, ids)}
+        />
+      ) : routeMatch[2] === 'note' ? (
         <NotePage {...props} />
       ) : routeMatch[2] === 'rate' ? (
         <RatePage {...props} />
       ) : (
         <MoviePage {...props} revision={revision} />
       )
+  } else if (tagRoute?.page === 'list')
+    content = <TagsPage revision={revision} navigate={navigate} back={goHome} />
+  else if (tagRoute?.page === 'new' || tagRoute?.page === 'edit') {
+    // ?movie= — тег создают с экрана выбора тегов фильма: новый тег
+    // сразу добавляется к черновику этого фильма.
+    const movieId = Number(params.get('movie'))
+    content = (
+      <TagFormPage
+        key={location}
+        id={tagRoute.page === 'edit' ? tagRoute.id : undefined}
+        navigate={navigate}
+        back={back}
+        changed={changed}
+        onCreated={(tag) => {
+          if (Number.isInteger(movieId) && movieId > 0)
+            setTagDrafts((previous) => ({
+              ...previous,
+              [movieId]: addTagId(previous[movieId], tag.id),
+            }))
+        }}
+        onDeleted={forgetTag}
+      />
+    )
+  } else if (tagRoute?.page === 'movies') {
+    const status: CollectionStatus =
+      params.get('status') === 'watched'
+        ? 'watched'
+        : params.get('status') === 'all'
+          ? 'all'
+          : 'want_to_watch'
+    const key = `/tags/${tagRoute.id}?status=${status}`
+    content = (
+      <TagMoviesPage
+        key={key}
+        id={tagRoute.id}
+        status={status}
+        genres={catalog.data?.items ?? []}
+        preferences={
+          preferences[key] ?? { filters: defaultFilters(status), search: '' }
+        }
+        onPreferences={(value) =>
+          setPreferences((previous) => ({ ...previous, [key]: value }))
+        }
+        revision={revision}
+        navigate={navigate}
+        back={back}
+      />
+    )
   } else if (path === '/add')
     content = (
       <AddMoviePage
@@ -204,6 +303,7 @@ export function App() {
       ? directorFilters(status)
       : defaultFilters(status)
     const current = preferences[returnTo] ?? { filters: defaults, search: '' }
+    const returnTag = parseTagRoute(returnPath)
     const fixedGenre = catalog.data?.items.find(
       (g) => returnPath === `/genres/${g.id}`,
     )
@@ -228,6 +328,7 @@ export function App() {
             ? Number(returnPath.split('/')[2])
             : undefined
         }
+        fixedTagId={returnTag?.page === 'movies' ? returnTag.id : undefined}
         navigate={navigate}
         back={back}
         onApply={(filters) => {

@@ -70,6 +70,8 @@ export interface ListParams {
   status?: Status
   genreIds?: number[]
   directorIds?: number[]
+  // Теги: фильм подходит, если у него есть хотя бы один из них.
+  tagIds?: number[]
   query?: string
   sort?: 'added_at' | 'title' | 'year' | 'rating' | 'user_rating' | 'watched_at'
   order?: 'asc' | 'desc'
@@ -121,6 +123,7 @@ export const api = {
       search.set('genre_ids', params.genreIds.join(','))
     if (params.directorIds?.length)
       search.set('director_ids', params.directorIds.join(','))
+    if (params.tagIds?.length) search.set('tag_ids', params.tagIds.join(','))
     if (params.query) search.set('q', params.query)
     if (params.sort) search.set('sort', params.sort)
     if (params.order) search.set('order', params.order)

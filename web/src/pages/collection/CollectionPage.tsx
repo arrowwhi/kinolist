@@ -1,8 +1,11 @@
 import { useMemo } from 'react'
+import type { ReactNode } from 'react'
 import { api } from '../../api/client'
 import { useResource } from '../../shared/hooks/useResource'
 import { contentCount, mediaFilterLabel } from '../../entities/movie/metadata'
-import type { DirectorStats, Genre } from '../../api/types'
+import type { DirectorStats, Genre, Tag } from '../../api/types'
+import { plural } from '../../shared/lib/format'
+import { tagEmoji, tagEmptyState, tagSummary } from '../../features/tags/model'
 import type { Navigate } from '../../shared/lib/navigation'
 import { Shell } from '../../widgets/app-shell/Shell'
 import { Button } from '../../shared/ui/Button'
@@ -26,6 +29,8 @@ export function CollectionPage({
   status,
   genre,
   director,
+  tag,
+  actions,
   genres,
   preferences,
   onPreferences,
@@ -36,6 +41,9 @@ export function CollectionPage({
   status: CollectionStatus
   genre?: Genre
   director?: DirectorStats
+  // Страница тега: список ограничен тегом, сверху строка действий.
+  tag?: Tag
+  actions?: ReactNode
   genres: Genre[]
   preferences: CollectionPreferences
   onPreferences: (value: CollectionPreferences) => void
@@ -47,32 +55,36 @@ export function CollectionPage({
   const directorIds = director
     ? [director.id]
     : filters.directors?.map((d) => d.id)
-  const scoped = Boolean(genre || director)
+  const scoped = Boolean(genre || director || tag)
   const genreResource = useResource(
     (signal) => api.collectionGenres(signal, filters.mediaType, directorIds),
     JSON.stringify([revision, filters.mediaType, directorIds]),
   )
   const genreStats = genreResource.data?.items ?? []
   const query = useDebounced(search)
-  const collection = useCollection(
-    status,
-    filters,
-    query,
-    revision,
-    genre?.id,
-    director?.id,
-  )
+  const collection = useCollection(status, filters, query, revision, {
+    genreId: genre?.id,
+    directorId: director?.id,
+    tagId: tag?.id,
+  })
   const { page, summary, loading, error } = collection
   const groups = useMemo(
     () => groupMovies(page?.items ?? [], filters.groupBy, status, filters.sort),
     [page, filters.groupBy, status, filters.sort],
   )
   const watched = status === 'watched'
+  const scopePath = director
+    ? `/directors/${director.id}`
+    : tag
+      ? `/tags/${tag.id}`
+      : `/genres/${genre?.id}`
   const scope = director
     ? `/directors/${director.id}?status=${status}`
-    : genre
-      ? `/genres/${genre.id}?status=${status}`
-      : `/collection/${status}`
+    : tag
+      ? `/tags/${tag.id}?status=${status}`
+      : genre
+        ? `/genres/${genre.id}?status=${status}`
+        : `/collection/${status}`
   const openFilters = () =>
     navigate(`/filters?return=${encodeURIComponent(scope)}`)
   const chooseGenre = (id: number | null) =>
@@ -100,44 +112,75 @@ export function CollectionPage({
     !director && filters.directors?.length
       ? filters.directors.map((d) => d.name).join(', ')
       : '',
+    !tag && filters.tagIds.length
+      ? `${filters.tagIds.length} ${plural(filters.tagIds.length, ['тег', 'тега', 'тегов'])}`
+      : '',
   ]
     .filter(Boolean)
     .join(' · ')
-  const statusPath = (value: CollectionStatus) =>
-    `${director ? `/directors/${director.id}` : `/genres/${genre?.id}`}?status=${value}`
+  const statusPath = (value: CollectionStatus) => `${scopePath}?status=${value}`
   const hasFilters = Boolean(
     filters.genreIds.length ||
     filters.mediaType ||
-    (!director && filters.directors?.length),
+    (!director && filters.directors?.length) ||
+    (!tag && filters.tagIds.length),
+  )
+  const tagEmpty = tag && !query && !hasFilters
+  const searchField = (
+    <Field
+      type="search"
+      aria-label={
+        director ? 'Поиск среди работ режиссёра' : 'Поиск в коллекции'
+      }
+      placeholder={
+        director
+          ? 'Поиск среди работ режиссёра'
+          : watched && !tag
+            ? 'Поиск среди просмотренных'
+            : 'Поиск в коллекции'
+      }
+      value={search}
+      onChange={(e) =>
+        onPreferences({ ...preferences, search: e.target.value })
+      }
+    />
   )
   return (
     <Shell
       title={
-        director?.name ??
-        genre?.name_ru ??
-        (watched ? 'Просмотрено' : 'На потом')
+        tag
+          ? `${tagEmoji(tag)} ${tag.name}`
+          : (director?.name ??
+            genre?.name_ru ??
+            (watched ? 'Просмотрено' : 'На потом'))
       }
       subtitle={
-        director
-          ? 'Фильмы и сериалы из твоей коллекции.'
-          : genre
-            ? `Коллекция жанра «${genre.name_ru}»`
-            : watched
-              ? 'Истории, которые остались с тобой.'
-              : 'Твоя следующая хорошая история.'
+        tag
+          ? tagSummary(tag)
+          : director
+            ? 'Фильмы и сериалы из твоей коллекции.'
+            : genre
+              ? `Коллекция жанра «${genre.name_ru}»`
+              : watched
+                ? 'Истории, которые остались с тобой.'
+                : 'Твоя следующая хорошая история.'
       }
       navigate={navigate}
       onBack={back}
       tab={
-        director
-          ? undefined
-          : genre
-            ? 'genres'
-            : status === 'all'
-              ? 'want_to_watch'
-              : status
+        tag
+          ? 'none'
+          : director
+            ? undefined
+            : genre
+              ? 'genres'
+              : status === 'all'
+                ? 'want_to_watch'
+                : status
       }
     >
+      {actions}
+      {tag && searchField}
       <Button variant="secondary" onClick={openFilters}>
         Фильтры и сортировка
       </Button>
@@ -214,7 +257,7 @@ export function CollectionPage({
           ))}
         </div>
       )}
-      {(watched || director) && summary && (
+      {(watched || director) && !tag && summary && (
         <CollectionStats
           summary={summary}
           filterLabel={filterLabel}
@@ -222,7 +265,7 @@ export function CollectionPage({
           showRatedCount={Boolean(director)}
         />
       )}
-      {!watched && !director && (
+      {!watched && !director && !tag && (
         <p className="muted small collection-caption" aria-live="polite">
           По фильтрам · {mediaFilterLabel(filters.mediaType)} · {filterLabel}
           {summary
@@ -230,27 +273,13 @@ export function CollectionPage({
             : ''}
         </p>
       )}
-      <Field
-        type="search"
-        aria-label={
-          director ? 'Поиск среди работ режиссёра' : 'Поиск в коллекции'
-        }
-        placeholder={
-          director
-            ? 'Поиск среди работ режиссёра'
-            : watched
-              ? 'Поиск среди просмотренных'
-              : 'Поиск в коллекции'
-        }
-        value={search}
-        onChange={(e) =>
-          onPreferences({ ...preferences, search: e.target.value })
-        }
-      />
+      {!tag && searchField}
       {loading ? (
         <SkeletonList />
       ) : error && !page ? (
         <ErrorState message={error} onRetry={collection.retry} />
+      ) : page?.items.length === 0 && tag && tagEmpty ? (
+        <EmptyState {...tagEmptyState(status, tag.name)} />
       ) : page?.items.length === 0 ? (
         <EmptyState
           title={
@@ -281,6 +310,7 @@ export function CollectionPage({
                     ...filters,
                     genreIds: [],
                     directors: [],
+                    tagIds: [],
                     mediaType: undefined,
                   },
                   search: '',

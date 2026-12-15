@@ -10,6 +10,11 @@
   font-size: 40px;
   color: var(--color-accent-text);
 }
+.empty-state__action {
+  width: auto;
+  min-height: 48px;
+  padding: 0 24px;
+}
 .error-state {
   display: flex;
   flex-direction: column;

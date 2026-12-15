@@ -18,6 +18,7 @@ import { formatDate } from '../../shared/lib/format'
 import { MovieSource } from '../../entities/movie/MovieSource'
 import { CastCredits } from '../../entities/actor/CastCredits'
 import { useOpenActor } from '../../features/actors/useOpenActor'
+import { MovieTags } from '../../entities/tag/MovieTags'
 import { useOpenDirector } from '../../features/directors/useOpenDirector'
 export function MoviePage({
   id,
@@ -88,6 +89,11 @@ export function MoviePage({
               {item.movie.overview || 'В каталоге пока нет описания.'}
             </p>
           </section>
+          <MovieTags
+            tags={item.tags ?? []}
+            onOpen={(tagId) => navigate(`/tags/${tagId}`)}
+            onEdit={() => navigate(`/movie/${id}/tags`)}
+          />
           <section className="stack stack--tight">
             <h2>Моя заметка</h2>
             <button

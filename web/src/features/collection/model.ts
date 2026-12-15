@@ -11,6 +11,8 @@ export interface CollectionFilters {
   directors?: DirectorSelection[]
   mediaType?: MediaType
   genreIds: number[]
+  // Теги из фильтров; на странице тега не используются.
+  tagIds: number[]
   sort: NonNullable<ListParams['sort']>
   order: 'asc' | 'desc'
   groupBy: GroupBy
@@ -19,6 +21,7 @@ export function defaultFilters(status: CollectionStatus): CollectionFilters {
   return {
     mediaType: undefined,
     genreIds: [],
+    tagIds: [],
     sort: status === 'watched' ? 'watched_at' : 'added_at',
     order: 'desc',
     groupBy: 'date',
@@ -27,6 +30,34 @@ export function defaultFilters(status: CollectionStatus): CollectionFilters {
 // Работы режиссёра немногочисленны, поэтому по умолчанию идут одним списком.
 export function directorFilters(status: CollectionStatus): CollectionFilters {
   return { ...defaultFilters(status), groupBy: 'none' }
+}
+// Раздел, внутри которого открыт список: жанр, режиссёр или тег страницы
+// заменяют одноимённый фильтр.
+export interface CollectionScope {
+  genreId?: number
+  directorId?: number
+  tagId?: number
+}
+// Параметры запроса списка без пагинации.
+export function collectionParams(
+  status: CollectionStatus,
+  filters: CollectionFilters,
+  query: string,
+  scope: CollectionScope = {},
+): ListParams {
+  return {
+    status: status === 'all' ? undefined : status,
+    mediaType: filters.mediaType,
+    genreIds: scope.genreId ? [scope.genreId] : filters.genreIds,
+    query,
+    directorIds: scope.directorId
+      ? [scope.directorId]
+      : filters.directors?.map((d) => d.id),
+    tagIds: scope.tagId ? [scope.tagId] : filters.tagIds,
+    sort: filters.sort,
+    order: filters.order,
+    limit: 30,
+  }
 }
 export function groupMovies(
   items: UserMovie[],
