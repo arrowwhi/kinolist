@@ -22,6 +22,13 @@ func isUniqueViolation(err error) bool {
 	return hasCode(err, codeUniqueViolation)
 }
 
+// isTagNameConflict — нарушение уникальности названия тега у пользователя.
+func isTagNameConflict(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == codeUniqueViolation &&
+		pgErr.ConstraintName == "tags_user_name_unique"
+}
+
 func hasCode(err error, code string) bool {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {

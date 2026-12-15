@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/arrowwhi/kinolist/internal/domain/movie"
+	"github.com/arrowwhi/kinolist/internal/domain/tag"
 	"github.com/arrowwhi/kinolist/pkg/transactions"
 )
 
@@ -342,6 +343,11 @@ func (r *MovieRepository) Get(ctx context.Context, userID, userMovieID int64) (m
 		return movie.UserMovie{}, err
 	}
 	um.Movie.Cast = cast[um.Movie.ID]
+	tags, err := r.tagsForUserMovies(ctx, []int64{um.ID})
+	if err != nil {
+		return movie.UserMovie{}, err
+	}
+	um.Tags = tags[um.ID]
 
 	return um, nil
 }
@@ -369,6 +375,7 @@ func (r *MovieRepository) List(ctx context.Context, f movie.Filter) ([]movie.Use
 
 	items := make([]movie.UserMovie, 0, f.Limit)
 	movieIDs := make([]int64, 0, f.Limit)
+	userMovieIDs := make([]int64, 0, f.Limit)
 	for rows.Next() {
 		um, err := scanUserMovie(rows)
 		if err != nil {
@@ -376,6 +383,7 @@ func (r *MovieRepository) List(ctx context.Context, f movie.Filter) ([]movie.Use
 		}
 		items = append(items, um)
 		movieIDs = append(movieIDs, um.Movie.ID)
+		userMovieIDs = append(userMovieIDs, um.ID)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate user movies: %w", err)
@@ -395,7 +403,12 @@ func (r *MovieRepository) List(ctx context.Context, f movie.Filter) ([]movie.Use
 	if err != nil {
 		return nil, err
 	}
+	tags, err := r.tagsForUserMovies(ctx, userMovieIDs)
+	if err != nil {
+		return nil, err
+	}
 	for i := range items {
+		items[i].Tags = tags[items[i].ID]
 		items[i].Movie.Directors = directors[items[i].Movie.ID]
 		items[i].Movie.Cast = cast[items[i].Movie.ID]
 		items[i].Movie.Genres = genres[items[i].Movie.ID]
@@ -595,6 +608,50 @@ func (r *MovieRepository) genresForMovies(ctx context.Context, movieIDs []int64)
 	return out, nil
 }
 
+// tagsForUserMovies добирает теги страницы одним запросом. Порядок — как в
+// списке тегов: избранные, затем по числу фильмов с тегом, затем по названию.
+func (r *MovieRepository) tagsForUserMovies(ctx context.Context, userMovieIDs []int64) (map[int64][]tag.Tag, error) {
+	ctx = queryName(ctx, "movie.tags_for_user_movies")
+
+	out := make(map[int64][]tag.Tag, len(userMovieIDs))
+	if len(userMovieIDs) == 0 {
+		return out, nil
+	}
+
+	const q = `
+		SELECT umt.user_movie_id, t.id, t.user_id, t.name, t.emoji, t.is_favorite
+		FROM user_movie_tags umt
+		JOIN tags t ON t.id = umt.tag_id
+		CROSS JOIN LATERAL (
+			SELECT count(*) AS n
+			FROM user_movie_tags x
+			JOIN user_movies um ON um.id = x.user_movie_id
+			WHERE x.tag_id = t.id AND um.status IN ('want_to_watch', 'watched')
+		) c
+		WHERE umt.user_movie_id = ANY($1)
+		ORDER BY umt.user_movie_id, t.is_favorite DESC, c.n DESC, t.name_key, t.id`
+
+	rows, err := r.tx.Querier(ctx).Query(ctx, q, userMovieIDs)
+	if err != nil {
+		return nil, fmt.Errorf("tags for user movies: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var userMovieID int64
+		var t tag.Tag
+		if err := rows.Scan(&userMovieID, &t.ID, &t.UserID, &t.Name, &t.Emoji, &t.IsFavorite); err != nil {
+			return nil, fmt.Errorf("scan user movie tag: %w", err)
+		}
+		out[userMovieID] = append(out[userMovieID], t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate user movie tags: %w", err)
+	}
+
+	return out, nil
+}
+
 func (r *MovieRepository) selectUserMovies() squirrel.SelectBuilder {
 	return builder.Select(
 		"um.id", "um.user_id", "um.status", "coalesce(um.user_rating, 0)", "um.note", "um.review",
@@ -619,6 +676,9 @@ func (r *MovieRepository) applyFilter(q squirrel.SelectBuilder, f movie.Filter) 
 	}
 	if len(f.DirectorIDs) > 0 {
 		q = q.Where("EXISTS (SELECT 1 FROM movie_directors md WHERE md.movie_id=m.id AND md.director_id=ANY(?))", f.DirectorIDs)
+	}
+	if len(f.TagIDs) > 0 {
+		q = q.Where("EXISTS (SELECT 1 FROM user_movie_tags umt WHERE umt.user_movie_id = um.id AND umt.tag_id = ANY(?))", f.TagIDs)
 	}
 	if len(f.GenreIDs) > 0 {
 		q = q.Where(
@@ -771,10 +831,11 @@ func (r *MovieRepository) Statistics(ctx context.Context, userID int64) (movie.S
 
 	const query = `SELECT count(*),
  count(*) FILTER (WHERE status='want_to_watch'),
- count(*) FILTER (WHERE status='watched')
+ count(*) FILTER (WHERE status='watched'),
+ (SELECT count(*) FROM tags WHERE user_id=$1)
  FROM user_movies WHERE user_id=$1`
 	var stats movie.Statistics
-	if err := r.tx.Querier(ctx).QueryRow(ctx, query, userID).Scan(&stats.TotalCount, &stats.WantToWatchCount, &stats.WatchedCount); err != nil {
+	if err := r.tx.Querier(ctx).QueryRow(ctx, query, userID).Scan(&stats.TotalCount, &stats.WantToWatchCount, &stats.WatchedCount, &stats.TagCount); err != nil {
 		return movie.Statistics{}, fmt.Errorf("collection statistics: %w", err)
 	}
 	return stats, nil
