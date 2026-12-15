@@ -7,6 +7,7 @@ import {
   addTagId,
   customEmoji,
   deleteTagQuestion,
+  limitTagName,
   pickEmoji,
   selectedTagIds,
   splitTags,
@@ -14,6 +15,7 @@ import {
   tagEmoji,
   tagEmptyState,
   tagErrorText,
+  tagNameLength,
   tagSummary,
   toggleTagId,
 } from '../src/features/tags/model.ts'
@@ -206,4 +208,15 @@ test('tag selection draft toggles, keeps earlier picks and adds a new tag', () =
   assert.deepEqual(addTagId(undefined, 8), [8])
   // Удалённые теги выпадают, порядок — как в списке тегов.
   assert.deepEqual(selectedTagIds([tag(5), tag(2), tag(8)], [8, 99, 5]), [5, 8])
+})
+
+test('tag name limit counts characters, not UTF-16 units', () => {
+  const emoji = '🎄'.repeat(30)
+  assert.equal(emoji.length, 60)
+  assert.equal(tagNameLength(emoji), 30)
+  assert.equal(limitTagName(emoji), emoji)
+  assert.equal(limitTagName(`${emoji}🎄`), emoji)
+  assert.equal(limitTagName('а'.repeat(31)), 'а'.repeat(30))
+  assert.equal(limitTagName('Новогоднее'), 'Новогоднее')
+  assert.equal(tagNameLength('Новогоднее 🎄'), 12)
 })

@@ -6,8 +6,10 @@ import {
   customEmoji,
   defaultTagEmoji,
   deleteTagQuestion,
+  limitTagName,
   pickEmoji,
   quickEmojis,
+  tagNameLength,
   tagNameLimit,
 } from '../../features/tags/model'
 import { useMutation } from '../../shared/hooks/useMutation'
@@ -118,11 +120,10 @@ function TagForm({
             className="field"
             aria-label="Название тега"
             placeholder="Название тега"
-            maxLength={tagNameLimit}
             value={name}
             disabled={mutation.busy}
             autoComplete="off"
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => setName(limitTagName(e.target.value))}
           />
           {focused && name && (
             <button
@@ -141,7 +142,7 @@ function TagForm({
       <div className="tag-form__hint muted">
         <span>Эмодзи необязателен — без него будет {defaultTagEmoji}</span>
         <span aria-live="polite">
-          {Array.from(name).length} / {tagNameLimit}
+          {tagNameLength(name)} / {tagNameLimit}
         </span>
       </div>
       <section className="stack stack--tight" aria-label="Быстрые эмодзи">

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import { tagsApi } from '../../api/tags'
 import type { Tag, UserMovie } from '../../api/types'
@@ -17,7 +18,8 @@ import {
 import { Shell } from '../../widgets/app-shell/Shell'
 
 interface DraftProps {
-  // Черновик выбора хранится в App: он переживает переход к созданию тега.
+  // Черновик выбора кладётся в App только при переходе к созданию тега:
+  // страница забирает его при открытии и сразу удаляет из App.
   draft?: number[]
   onDraft: (ids: number[] | undefined) => void
 }
@@ -25,23 +27,29 @@ interface DraftProps {
 function TagPicker({
   item,
   tags,
-  draft,
+  choice,
+  onChoice,
   onDraft,
   navigate,
   close,
   changed,
-}: DraftProps & {
+}: {
   item: UserMovie
   tags: Tag[]
+  // Выбор на экране; null — ещё не меняли, показан сохранённый набор.
+  choice: number[] | null
+  onChoice: (ids: number[]) => void
+  onDraft: (ids: number[]) => void
   navigate: Navigate
   close: () => void
   changed: (message: string) => void
 }) {
   const mutation = useMutation()
-  const chosen = draft ?? item.tags.map((tag) => tag.id)
+  const chosen = choice ?? item.tags.map((tag) => tag.id)
   const selected = selectedTagIds(tags, chosen)
   const createTag = () => {
-    // Черновик сохраняется перед уходом: новый тег добавится к отмеченным.
+    // Черновик уходит в App перед переходом: новый тег добавится к
+    // отмеченным, а вернувшись, страница заберёт его обратно.
     onDraft(chosen)
     navigate(`/tags/new?movie=${item.id}`)
   }
@@ -79,7 +87,7 @@ function TagPicker({
             onToggle={() => {
               if (mutation.busy) return
               haptic('select')
-              onDraft(toggleTagId(selected, tag.id))
+              onChoice(toggleTagId(selected, tag.id))
             }}
           />
         ))}
@@ -117,11 +125,14 @@ export function MovieTagsPage({
 }) {
   const movie = useResource((signal) => api.getMovie(id, signal), id)
   const tags = useResource((signal) => tagsApi.listTags(signal), id)
-  // Сохранение, отмена и уход назад сбрасывают черновик.
-  const close = () => {
+  // Черновик из App — только начальное значение; в App он больше не нужен.
+  const [choice, setChoice] = useState<number[] | null>(draft ?? null)
+  useEffect(() => {
     onDraft(undefined)
-    back()
-  }
+    // Только при открытии страницы.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const close = back
   const failed = movie.error || tags.error
   return (
     <Shell
@@ -146,7 +157,8 @@ export function MovieTagsPage({
           <TagPicker
             item={movie.data}
             tags={tags.data.items}
-            draft={draft}
+            choice={choice}
+            onChoice={setChoice}
             onDraft={onDraft}
             navigate={navigate}
             close={close}

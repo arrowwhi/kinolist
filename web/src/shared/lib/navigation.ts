@@ -89,7 +89,3 @@ export function parseTagRoute(path: string): TagRoute | null {
   if (!id) return null
   return match?.[2] ? { page: 'edit', id } : { page: 'movies', id }
 }
-
-export function tagPath(id: number, status?: string) {
-  return status ? `/tags/${id}?status=${status}` : `/tags/${id}`
-}

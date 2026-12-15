@@ -23,6 +23,19 @@ export const quickEmojis = [
   '☕',
 ] as const
 
+// Длина названия в символах (code points), как её считает сервер.
+export function tagNameLength(name: string) {
+  return Array.from(name).length
+}
+
+// Ввод названия обрезается до лимита по символам: maxLength у input считает
+// UTF-16, и эмодзи в названии съели бы лимит вдвое быстрее.
+export function limitTagName(value: string) {
+  return tagNameLength(value) > tagNameLimit
+    ? Array.from(value).slice(0, tagNameLimit).join('')
+    : value
+}
+
 export function tagEmoji(tag: Pick<MovieTag, 'emoji'>) {
   return tag.emoji || defaultTagEmoji
 }
