@@ -157,7 +157,7 @@ func TestSetMovieTagsDeduplicates(t *testing.T) {
 	ctx := context.Background()
 	want := movie.UserMovie{ID: 10, Tags: []tag.Tag{{ID: 12}, {ID: 3}}}
 	gomock.InOrder(
-		e.movies.EXPECT().Get(gomock.Any(), int64(1), int64(10)).Return(movie.UserMovie{ID: 10}, nil),
+		e.movies.EXPECT().LockUserMovie(gomock.Any(), int64(1), int64(10)).Return(nil),
 		e.repo.EXPECT().CountOwned(gomock.Any(), int64(1), []int64{3, 12}).Return(2, nil),
 		e.repo.EXPECT().ReplaceForUserMovie(gomock.Any(), int64(10), []int64{3, 12}).Return(nil),
 		e.movies.EXPECT().Get(gomock.Any(), int64(1), int64(10)).Return(want, nil),
@@ -176,7 +176,8 @@ func TestSetMovieTagsEmptySetClearsAll(t *testing.T) {
 	e := newEnv(t)
 	e.expectTx()
 	ctx := context.Background()
-	e.movies.EXPECT().Get(gomock.Any(), int64(1), int64(10)).Return(movie.UserMovie{ID: 10}, nil).Times(2)
+	e.movies.EXPECT().LockUserMovie(gomock.Any(), int64(1), int64(10)).Return(nil)
+	e.movies.EXPECT().Get(gomock.Any(), int64(1), int64(10)).Return(movie.UserMovie{ID: 10}, nil)
 	e.repo.EXPECT().ReplaceForUserMovie(gomock.Any(), int64(10), []int64{}).Return(nil)
 
 	if _, err := e.uc.SetMovieTags(ctx, 1, 10, []int64{}); err != nil {
@@ -187,7 +188,7 @@ func TestSetMovieTagsEmptySetClearsAll(t *testing.T) {
 func TestSetMovieTagsForeignMovie(t *testing.T) {
 	e := newEnv(t)
 	e.expectTx()
-	e.movies.EXPECT().Get(gomock.Any(), int64(1), int64(10)).Return(movie.UserMovie{}, movie.ErrNotFound)
+	e.movies.EXPECT().LockUserMovie(gomock.Any(), int64(1), int64(10)).Return(movie.ErrNotFound)
 
 	if _, err := e.uc.SetMovieTags(context.Background(), 1, 10, []int64{3}); !errors.Is(err, movie.ErrNotFound) {
 		t.Fatalf("err = %v", err)
@@ -198,7 +199,7 @@ func TestSetMovieTagsForeignMovie(t *testing.T) {
 func TestSetMovieTagsNonPositiveID(t *testing.T) {
 	e := newEnv(t)
 	e.expectTx()
-	e.movies.EXPECT().Get(gomock.Any(), int64(1), int64(10)).Return(movie.UserMovie{ID: 10}, nil)
+	e.movies.EXPECT().LockUserMovie(gomock.Any(), int64(1), int64(10)).Return(nil)
 
 	if _, err := e.uc.SetMovieTags(context.Background(), 1, 10, []int64{3, 0}); !errors.Is(err, tag.ErrUnknownTag) {
 		t.Fatalf("err = %v", err)
@@ -209,7 +210,7 @@ func TestSetMovieTagsNonPositiveID(t *testing.T) {
 func TestSetMovieTagsForeignTag(t *testing.T) {
 	e := newEnv(t)
 	e.expectTx()
-	e.movies.EXPECT().Get(gomock.Any(), int64(1), int64(10)).Return(movie.UserMovie{ID: 10}, nil)
+	e.movies.EXPECT().LockUserMovie(gomock.Any(), int64(1), int64(10)).Return(nil)
 	e.repo.EXPECT().CountOwned(gomock.Any(), int64(1), []int64{3, 99}).Return(1, nil)
 
 	if _, err := e.uc.SetMovieTags(context.Background(), 1, 10, []int64{3, 99}); !errors.Is(err, tag.ErrUnknownTag) {
@@ -222,7 +223,7 @@ func TestSetMovieTagsRollsBackOnReplaceError(t *testing.T) {
 	e := newEnv(t)
 	e.expectTx()
 	boom := errors.New("boom")
-	e.movies.EXPECT().Get(gomock.Any(), int64(1), int64(10)).Return(movie.UserMovie{ID: 10}, nil)
+	e.movies.EXPECT().LockUserMovie(gomock.Any(), int64(1), int64(10)).Return(nil)
 	e.repo.EXPECT().CountOwned(gomock.Any(), int64(1), []int64{3}).Return(1, nil)
 	e.repo.EXPECT().ReplaceForUserMovie(gomock.Any(), int64(10), []int64{3}).Return(boom)
 
@@ -230,4 +231,38 @@ func TestSetMovieTagsRollsBackOnReplaceError(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	e.assertRolledBack(t)
+}
+
+func TestSetMovieTagsTooManyIDsSkipsDatabase(t *testing.T) {
+	e := newEnv(t)
+	e.expectTx()
+	e.movies.EXPECT().LockUserMovie(gomock.Any(), int64(1), int64(10)).Return(nil)
+	ids := make([]int64, 0, tag.MaxPerUser+2)
+	for i := int64(1); i <= tag.MaxPerUser+1; i++ {
+		ids = append(ids, i)
+	}
+	ids = append(ids, 1) // дубль не считается
+
+	if _, err := e.uc.SetMovieTags(context.Background(), 1, 10, ids); !errors.Is(err, tag.ErrUnknownTag) {
+		t.Fatalf("err = %v", err)
+	}
+	e.assertRolledBack(t)
+}
+
+func TestSetMovieTagsExactlyMaxIDsAllowed(t *testing.T) {
+	e := newEnv(t)
+	e.expectTx()
+	ids := make([]int64, 0, tag.MaxPerUser+1)
+	for i := int64(1); i <= tag.MaxPerUser; i++ {
+		ids = append(ids, i)
+	}
+	ids = append(ids, 1) // дубль схлопывается, уникальных ровно MaxPerUser
+	e.movies.EXPECT().LockUserMovie(gomock.Any(), int64(1), int64(10)).Return(nil)
+	e.repo.EXPECT().CountOwned(gomock.Any(), int64(1), ids[:tag.MaxPerUser]).Return(tag.MaxPerUser, nil)
+	e.repo.EXPECT().ReplaceForUserMovie(gomock.Any(), int64(10), ids[:tag.MaxPerUser]).Return(nil)
+	e.movies.EXPECT().Get(gomock.Any(), int64(1), int64(10)).Return(movie.UserMovie{ID: 10}, nil)
+
+	if _, err := e.uc.SetMovieTags(context.Background(), 1, 10, ids); err != nil {
+		t.Fatal(err)
+	}
 }

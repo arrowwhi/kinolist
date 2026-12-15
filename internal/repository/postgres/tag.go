@@ -200,6 +200,10 @@ func (r *TagRepository) ReplaceForUserMovie(ctx context.Context, userMovieID int
 		SELECT $1, unnest($2::bigint[])
 		ON CONFLICT DO NOTHING`
 	if _, err := q.Exec(ctx, insert, userMovieID, tagIDs); err != nil {
+		// Тег удалили между проверкой владения и вставкой.
+		if hasCode(err, codeForeignKeyViolation) {
+			return tag.ErrUnknownTag
+		}
 		return fmt.Errorf("insert user movie tags: %w", err)
 	}
 	return nil

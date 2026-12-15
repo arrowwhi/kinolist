@@ -25,8 +25,9 @@ type (
 		ReplaceForUserMovie(ctx context.Context, userMovieID int64, tagIDs []int64) error
 	}
 
-	// movieReader — карточка записи коллекции вместе с тегами.
+	// movieReader — блокировка и карточка записи коллекции вместе с тегами.
 	movieReader interface {
+		LockUserMovie(ctx context.Context, userID, userMovieID int64) error
 		Get(ctx context.Context, userID, userMovieID int64) (movie.UserMovie, error)
 	}
 
@@ -122,7 +123,9 @@ func (uc *UseCase) Delete(ctx context.Context, userID, id int64) error {
 }
 
 // SetMovieTags заменяет набор тегов записи коллекции целиком в одной
-// транзакции и возвращает обновлённую карточку.
+// транзакции и возвращает обновлённую карточку. Запись блокируется первым
+// действием: иначе две параллельные замены под READ COMMITTED могли бы
+// оставить объединение наборов.
 func (uc *UseCase) SetMovieTags(ctx context.Context, userID, userMovieID int64, tagIDs []int64) (_ movie.UserMovie, err error) {
 	ctx, err = uc.tx.BeginTransaction(ctx)
 	if err != nil {
@@ -130,8 +133,8 @@ func (uc *UseCase) SetMovieTags(ctx context.Context, userID, userMovieID int64, 
 	}
 	defer uc.tx.FinishTransaction(ctx, &err)
 
-	if _, err = uc.movies.Get(ctx, userID, userMovieID); err != nil {
-		return movie.UserMovie{}, fmt.Errorf("get user movie: %w", err)
+	if err = uc.movies.LockUserMovie(ctx, userID, userMovieID); err != nil {
+		return movie.UserMovie{}, fmt.Errorf("lock user movie: %w", err)
 	}
 	var ids []int64
 	if ids, err = uniqueIDs(tagIDs); err != nil {
@@ -158,7 +161,8 @@ func (uc *UseCase) SetMovieTags(ctx context.Context, userID, userMovieID int64, 
 }
 
 // uniqueIDs схлопывает дубли, сохраняя порядок. Любой id ≤ 0 заведомо не
-// принадлежит пользователю.
+// принадлежит пользователю; больше MaxPerUser уникальных id — тоже: столько
+// тегов у пользователя быть не может.
 func uniqueIDs(ids []int64) ([]int64, error) {
 	seen := make(map[int64]struct{}, len(ids))
 	out := make([]int64, 0, len(ids))
@@ -171,6 +175,9 @@ func uniqueIDs(ids []int64) ([]int64, error) {
 		}
 		seen[id] = struct{}{}
 		out = append(out, id)
+	}
+	if len(out) > tag.MaxPerUser {
+		return nil, tag.ErrUnknownTag
 	}
 	return out, nil
 }

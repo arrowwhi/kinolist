@@ -352,6 +352,25 @@ func (r *MovieRepository) Get(ctx context.Context, userID, userMovieID int64) (m
 	return um, nil
 }
 
+// LockUserMovie берёт блокировку записи коллекции до конца транзакции:
+// параллельные изменения её связей выполняются по очереди. Заодно проверяет
+// владение — чужая или несуществующая запись даёт movie.ErrNotFound.
+func (r *MovieRepository) LockUserMovie(ctx context.Context, userID, userMovieID int64) error {
+	ctx = queryName(ctx, "movie.lock_user_movie")
+
+	var id int64
+	err := r.tx.Querier(ctx).
+		QueryRow(ctx, `SELECT id FROM user_movies WHERE id = $1 AND user_id = $2 FOR UPDATE`, userMovieID, userID).
+		Scan(&id)
+	if err != nil {
+		if isNoRows(err) {
+			return movie.ErrNotFound
+		}
+		return fmt.Errorf("lock user movie: %w", err)
+	}
+	return nil
+}
+
 func (r *MovieRepository) List(ctx context.Context, f movie.Filter) ([]movie.UserMovie, error) {
 	ctx = queryName(ctx, "movie.list")
 

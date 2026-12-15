@@ -5,7 +5,9 @@ package postgres_test
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/arrowwhi/kinolist/internal/domain/movie"
 	"github.com/arrowwhi/kinolist/internal/domain/tag"
@@ -269,5 +271,110 @@ func TestTagFilterOrWithoutDuplicates(t *testing.T) {
 	// Чужой тег ничего не находит.
 	if n, err := e.movies.Count(e.ctx, movie.Filter{UserID: u.ID, TagIDs: []int64{foreignTag.ID}}); err != nil || n != 0 {
 		t.Fatalf("foreign tag filter: %d %v", n, err)
+	}
+}
+
+func TestLockUserMovieSerializesTagReplacement(t *testing.T) {
+	e := newTagEnv(t)
+	u, other := seedUser(t, 9831), seedUser(t, 9832)
+	entry := e.entry(u.ID, 1, movie.MediaMovie, movie.StatusWatched)
+	a := e.create(u.ID, "А", false)
+	b := e.create(u.ID, "Б", false)
+	m := newManager(t)
+
+	if err := e.movies.LockUserMovie(e.ctx, other.ID, entry.ID); !errors.Is(err, movie.ErrNotFound) {
+		t.Fatalf("foreign lock: %v", err)
+	}
+
+	// Первая транзакция блокирует запись и заменяет набор на [A], не коммитя.
+	ctx1, err := m.BeginTransaction(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var err1 error
+	// При падении теста первую транзакцию нужно откатить, иначе соединение
+	// останется занятым и тест повиснет вместо понятной ошибки.
+	finished1 := false
+	t.Cleanup(func() {
+		if !finished1 {
+			rollback := errors.New("test failed")
+			m.FinishTransaction(ctx1, &rollback)
+		}
+	})
+	if err1 = e.movies.LockUserMovie(ctx1, u.ID, entry.ID); err1 != nil {
+		t.Fatal(err1)
+	}
+	if err1 = e.tags.ReplaceForUserMovie(ctx1, entry.ID, []int64{a.ID}); err1 != nil {
+		t.Fatal(err1)
+	}
+
+	// Пока первая открыта, блокировка во второй ждёт до таймаута.
+	func() {
+		tctx, cancel := context.WithTimeout(e.ctx, 300*time.Millisecond)
+		defer cancel()
+		ctx2, err := m.BeginTransaction(tctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lockErr := e.movies.LockUserMovie(ctx2, u.ID, entry.ID)
+		rollback := errors.New("rollback")
+		m.FinishTransaction(ctx2, &rollback)
+		if lockErr == nil {
+			t.Fatal("вторая блокировка не должна пройти, пока первая транзакция открыта")
+		}
+	}()
+
+	// Третья транзакция заменяет набор на [B]; она обязана дождаться коммита первой.
+	var committed atomic.Bool
+	done := make(chan error, 1)
+	go func() {
+		ctx3, err := m.BeginTransaction(e.ctx)
+		if err != nil {
+			done <- err
+			return
+		}
+		err = e.movies.LockUserMovie(ctx3, u.ID, entry.ID)
+		if err == nil && !committed.Load() {
+			err = errors.New("блокировка получена до коммита первой транзакции")
+		}
+		if err == nil {
+			err = e.tags.ReplaceForUserMovie(ctx3, entry.ID, []int64{b.ID})
+		}
+		m.FinishTransaction(ctx3, &err)
+		done <- err
+	}()
+
+	time.Sleep(200 * time.Millisecond) // даём третьей транзакции встать в ожидание
+	committed.Store(true)
+	finished1 = true
+	m.FinishTransaction(ctx1, &err1)
+	if err1 != nil {
+		t.Fatal(err1)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("третья транзакция зависла")
+	}
+
+	card, err := e.movies.Get(e.ctx, u.ID, entry.ID)
+	if err != nil || !equalIDs(tagIDs(card.Tags), []int64{b.ID}) {
+		t.Fatalf("итоговый набор должен быть ровно последним: %+v %v", card.Tags, err)
+	}
+}
+
+func TestReplaceForUserMovieDeletedTagIsUnknown(t *testing.T) {
+	e := newTagEnv(t)
+	u := seedUser(t, 9841)
+	entry := e.entry(u.ID, 1, movie.MediaMovie, movie.StatusWatched)
+	gone := e.create(u.ID, "Удалённый", false)
+	if err := e.tags.Delete(e.ctx, u.ID, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.tags.ReplaceForUserMovie(e.ctx, entry.ID, []int64{gone.ID}); !errors.Is(err, tag.ErrUnknownTag) {
+		t.Fatalf("err = %v", err)
 	}
 }

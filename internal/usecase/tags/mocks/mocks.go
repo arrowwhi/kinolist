@@ -199,6 +199,20 @@ func (mr *MockmovieReaderMockRecorder) Get(ctx, userID, userMovieID any) *gomock
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockmovieReader)(nil).Get), ctx, userID, userMovieID)
 }
 
+// LockUserMovie mocks base method.
+func (m *MockmovieReader) LockUserMovie(ctx context.Context, userID, userMovieID int64) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LockUserMovie", ctx, userID, userMovieID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// LockUserMovie indicates an expected call of LockUserMovie.
+func (mr *MockmovieReaderMockRecorder) LockUserMovie(ctx, userID, userMovieID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockUserMovie", reflect.TypeOf((*MockmovieReader)(nil).LockUserMovie), ctx, userID, userMovieID)
+}
+
 // MocktxManager is a mock of txManager interface.
 type MocktxManager struct {
 	ctrl     *gomock.Controller
