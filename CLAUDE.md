@@ -56,6 +56,7 @@ Bot dialog state is persisted in `bot_sessions`, not memory, so restarts don't d
 ### Data model notes
 
 - `movies` is a shared catalog (one row per external title, keyed by TMDB id + `media_type` `movie|tv`); per-user data is in `user_movies` (`status` `want_to_watch|watched`, `user_rating` 1–10, separate `note` and `review`, `watched_at`).
+- Personal tags: `tags` (per user, unique by `name_key` = Go-side `strings.ToLower` of the trimmed name, max 100 per user) and `user_movie_tags` linking them to `user_movies` (both FKs cascade). Domain in `domain/tag`, usecase `usecase/tags`; `PUT /movies/{id}/tags` replaces a movie's tag set in one transaction.
 - Genres are a fixed TMDB reference table; `genre_external_map` maps Kinopoisk names onto it (ADR-5).
 - Migrations are goose SQL files in `migrations/`, embedded and applied by a separate binary `cmd/migrate` (the app never changes schema). Every migration needs a working `-- +goose Down`.
 - API contract: `api/openapi/openapi.yaml`; the README's "API для обновлённого дизайна" section documents newer endpoint semantics (summary/statistics counting rules, PATCH field semantics, media types, directors).
