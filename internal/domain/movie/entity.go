@@ -3,6 +3,8 @@ package movie
 import (
 	"time"
 	"unicode/utf8"
+
+	"github.com/arrowwhi/kinolist/internal/domain/tag"
 )
 
 // Source — откуда фильм попал в коллекцию.
@@ -104,6 +106,9 @@ type UserMovie struct {
 	SourceURL  string
 	AddedAt    time.Time
 	WatchedAt  *time.Time
+	// Tags — теги записи в порядке: избранные, затем по числу фильмов,
+	// затем по названию. Счётчики внутри не заполняются.
+	Tags []tag.Tag
 }
 
 // Candidate — результат поиска во внешнем каталоге, ещё не сохранённый.
@@ -156,9 +161,11 @@ func (s SortBy) Valid() bool {
 	}
 }
 
-// Filter описывает выборку коллекции пользователя.
+// Filter описывает выборку коллекции пользователя. TagIDs — записи хотя бы
+// с одним из тегов (OR между тегами, AND с остальными условиями).
 type Filter struct {
 	DirectorIDs []int64
+	TagIDs      []int64
 	MediaType   MediaType
 	UserID      int64
 	Status      Status
@@ -278,4 +285,6 @@ type Statistics struct {
 	TotalCount       int
 	WantToWatchCount int
 	WatchedCount     int
+	// TagCount — число тегов пользователя.
+	TagCount int
 }
