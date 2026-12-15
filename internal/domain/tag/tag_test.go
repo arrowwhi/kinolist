@@ -21,6 +21,12 @@ func TestNormalizeName(t *testing.T) {
 		{name: "пустое", in: "", err: tag.ErrInvalidName},
 		{name: "только пробелы", in: "   ", err: tag.ErrInvalidName},
 		{name: "эмодзи в названии", in: "Кино 🎬", want: "Кино 🎬"},
+		{name: "перевод строки внутри", in: "a\nb", err: tag.ErrInvalidName},
+		{name: "табуляция внутри", in: "a\tb", err: tag.ErrInvalidName},
+		{name: "управляющий символ", in: "a\x07b", err: tag.ErrInvalidName},
+		{name: "только ZWSP", in: "\u200b", err: tag.ErrInvalidName},
+		{name: "ZWSP и ZWJ", in: "\u200b\u200d", err: tag.ErrInvalidName},
+		{name: "ZWJ внутри видимого", in: "a\u200db", want: "a\u200db"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

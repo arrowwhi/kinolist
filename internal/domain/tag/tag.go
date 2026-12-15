@@ -80,11 +80,25 @@ func (u Update) Normalize() (Update, error) {
 	return u, nil
 }
 
-// NormalizeName обрезает пробелы по краям и проверяет длину: 1..30 рун.
+// NormalizeName обрезает пробелы по краям и проверяет название: 1..30 рун,
+// без управляющих символов и хотя бы один видимый символ (имя из одних
+// невидимых символов вроде ZWSP не проходит).
 func NormalizeName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	n := utf8.RuneCountInString(name)
 	if n == 0 || n > MaxNameLength || !utf8.ValidString(name) {
+		return "", ErrInvalidName
+	}
+	visible := false
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return "", ErrInvalidName
+		}
+		if unicode.IsGraphic(r) && !unicode.IsSpace(r) {
+			visible = true
+		}
+	}
+	if !visible {
 		return "", ErrInvalidName
 	}
 	return name, nil

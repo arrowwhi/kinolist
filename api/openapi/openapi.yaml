@@ -575,7 +575,8 @@ paths:
       summary: Заменить набор тегов записи коллекции
       description: |
         Набор заменяется целиком: пустой массив снимает все теги, дубли id
-        схлопываются. Несуществующий или чужой тег (а также id ≤ 0) — 400
+        схлопываются. Несуществующий или чужой тег (а также id ≤ 0 или больше
+        100 уникальных id) — 400
         unknown_tag; чужая или несуществующая запись — 404 movie_not_found.
         Тело без tag_ids (или tag_ids: null) — 400 bad_request.
       requestBody:
@@ -609,7 +610,7 @@ paths:
     post:
       summary: Создать тег
       description: |
-        name — 1..30 символов после trim, уникально у пользователя без учёта
+        name — 1..30 символов после trim, без управляющих символов, уникально у пользователя без учёта
         регистра (дубль — 409 tag_already_exists). emoji — один эмодзи;
         отсутствует или пустой — сервер ставит 🏷️. Не больше 100 тегов на
         пользователя (иначе 409 tag_limit_reached). Новый тег — с нулевыми
@@ -1161,7 +1162,7 @@ components:
       required: [name]
       additionalProperties: false
       properties:
-        name: { type: string, description: 1..30 символов после trim }
+        name: { type: string, description: 1..30 символов после trim, без управляющих символов }
         emoji: { type: string, description: Один эмодзи; пустой или отсутствует — 🏷️ }
         is_favorite: { type: boolean, default: false }
 
