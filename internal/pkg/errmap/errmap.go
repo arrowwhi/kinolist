@@ -10,6 +10,7 @@ import (
 
 	"github.com/arrowwhi/kinolist/internal/domain/enrichment"
 	"github.com/arrowwhi/kinolist/internal/domain/movie"
+	"github.com/arrowwhi/kinolist/internal/domain/tag"
 	"github.com/arrowwhi/kinolist/internal/domain/user"
 )
 
@@ -44,6 +45,14 @@ var table = []entry{
 	{movie.ErrNotFound, Response{http.StatusNotFound, "movie_not_found", "Фильм не найден"}},
 	{user.ErrNotFound, Response{http.StatusNotFound, "user_not_found", "Пользователь не найден"}},
 	{enrichment.ErrJobNotFound, Response{http.StatusNotFound, "job_not_found", "Задача не найдена"}},
+
+	{tag.ErrNotFound, Response{http.StatusNotFound, "tag_not_found", "Тег не найден"}},
+	{tag.ErrAlreadyExists, Response{http.StatusConflict, "tag_already_exists", "Тег с таким названием уже есть"}},
+	{tag.ErrLimitReached, Response{http.StatusConflict, "tag_limit_reached", "Можно завести не больше 100 тегов"}},
+	{tag.ErrUnknownTag, Response{http.StatusBadRequest, "unknown_tag", "Такого тега нет"}},
+	{tag.ErrInvalidName, Response{http.StatusBadRequest, "invalid_tag_name", "Название тега — от 1 до 30 символов"}},
+	{tag.ErrInvalidEmoji, Response{http.StatusBadRequest, "invalid_tag_emoji", "Эмодзи тега — один эмодзи без букв и цифр"}},
+	{tag.ErrEmptyUpdate, Response{http.StatusBadRequest, "empty_update", "Нечего сохранять"}},
 
 	{movie.ErrAlreadyInCollection, Response{http.StatusConflict, "already_in_collection", "Фильм уже в коллекции"}},
 	{enrichment.ErrJobNotConfirmable, Response{http.StatusConflict, "job_not_confirmable", "Эта задача уже завершена"}},

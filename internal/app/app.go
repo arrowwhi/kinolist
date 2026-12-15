@@ -32,6 +32,7 @@ import (
 	collectionuc "github.com/arrowwhi/kinolist/internal/usecase/collection"
 	directorsuc "github.com/arrowwhi/kinolist/internal/usecase/directors"
 	enrichmentuc "github.com/arrowwhi/kinolist/internal/usecase/enrichment"
+	tagsuc "github.com/arrowwhi/kinolist/internal/usecase/tags"
 	"github.com/arrowwhi/kinolist/pkg/transactions"
 	"github.com/arrowwhi/kinolist/web"
 )
@@ -133,6 +134,7 @@ func Run(ctx context.Context, envFile string) error {
 	enrichmentUC := enrichmentuc.New(enrichDeps)
 	directorsUC := directorsuc.New(directorDeps)
 	actorsUC := actorsuc.New(actorDeps)
+	tagsUC := tagsuc.New(tagsuc.Deps{Tags: postgres.NewTagRepository(txManager), Movies: movies, Tx: txManager})
 
 	// --- telegram ---
 	bot, err := tg.New(botConfig(cfg),
@@ -168,6 +170,7 @@ func Run(ctx context.Context, envFile string) error {
 		Jobs:        handler.NewEnrichment(enrichmentUC),
 		Directors:   handler.NewDirectors(directorsUC),
 		Actors:      handler.NewActors(actorsUC),
+		Tags:        handler.NewTags(tagsUC),
 		Health:      health,
 		WebAssets:   assets,
 		ResolveUser: resolveUserFunc(collectionUC),
