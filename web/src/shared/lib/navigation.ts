@@ -72,3 +72,20 @@ export function parsePeopleRoute(path: string): PeopleRoute | null {
   }
   return null
 }
+
+// Раздел тегов: список, новый тег, фильмы тега и его редактирование.
+export type TagRoute =
+  | { page: 'list' }
+  | { page: 'new' }
+  | { page: 'movies'; id: number }
+  | { page: 'edit'; id: number }
+
+// Путь без query-строки → страница тегов или null.
+export function parseTagRoute(path: string): TagRoute | null {
+  if (path === '/tags') return { page: 'list' }
+  if (path === '/tags/new') return { page: 'new' }
+  const match = path.match(/^\/tags\/(\d+)(\/edit)?$/)
+  const id = match ? positiveId(match[1]) : undefined
+  if (!id) return null
+  return match?.[2] ? { page: 'edit', id } : { page: 'movies', id }
+}

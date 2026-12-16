@@ -1,11 +1,17 @@
-import { api } from '../../api/client'
-import { useResource } from '../../shared/hooks/useResource'
+import type { Statistics } from '../../api/types'
 import { ErrorState } from '../../shared/ui/Feedback'
-export function GlobalStatistics({ revision }: { revision: number }) {
-  const { data, error, loading, retry } = useResource(
-    (signal) => api.statistics(signal),
-    revision,
-  )
+// Статистику загружает страница: те же данные нужны пункту «Теги».
+export function GlobalStatistics({
+  resource,
+}: {
+  resource: {
+    data: Statistics | null
+    error: string | null
+    loading: boolean
+    retry: () => void
+  }
+}) {
+  const { data, error, loading, retry } = resource
   return (
     <section className="stats-block" aria-label="Общая статистика коллекции">
       <h2 className="section-label">Вся коллекция</h2>

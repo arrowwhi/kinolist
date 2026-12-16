@@ -9,6 +9,9 @@ import type { Navigate } from '../../shared/lib/navigation'
 import { Shell } from '../../widgets/app-shell/Shell'
 import { Button } from '../../shared/ui/Button'
 import { Chip } from '../../shared/ui/Chip'
+import { tagsApi } from '../../api/tags'
+import { TagChip } from '../../entities/tag/TagChip'
+import { toggleTagId } from '../../features/tags/model'
 import type {
   CollectionFilters,
   CollectionStatus,
@@ -24,6 +27,7 @@ export function FiltersPage({
   back,
   fixedGenre,
   fixedDirectorId,
+  fixedTagId,
 }: {
   genres: Genre[]
   status: CollectionStatus
@@ -35,8 +39,16 @@ export function FiltersPage({
   back: () => void
   fixedGenre?: Genre
   fixedDirectorId?: number
+  // Открыто со страницы тега: тег зафиксирован, секции «Теги» нет.
+  fixedTagId?: number
 }) {
   const [draft, setDraft] = useState(value)
+  const tagList = useResource(
+    (signal) =>
+      fixedTagId ? Promise.resolve({ items: [] }) : tagsApi.listTags(signal),
+    fixedTagId ?? 0,
+  )
+  const tags = tagList.data?.items ?? []
   const count = useResource(
     (signal) =>
       api.listMovies(
@@ -47,6 +59,7 @@ export function FiltersPage({
           directorIds: fixedDirectorId
             ? [fixedDirectorId]
             : draft.directors?.map((d) => d.id),
+          tagIds: fixedTagId ? [fixedTagId] : draft.tagIds,
           limit: 1,
         },
         signal,
@@ -58,6 +71,8 @@ export function FiltersPage({
       draft.genreIds,
       fixedDirectorId,
       draft.directors,
+      fixedTagId,
+      draft.tagIds,
     ]),
   )
   const options: { value: CollectionFilters['sort']; label: string }[] = [
@@ -112,6 +127,27 @@ export function FiltersPage({
             </div>
           )}
         </fieldset>
+        {tags.length > 0 && (
+          <fieldset>
+            <legend>Теги</legend>
+            <div className="tag-chips">
+              {tags.map((tag) => (
+                <TagChip
+                  key={tag.id}
+                  tag={tag}
+                  variant="filter"
+                  active={draft.tagIds.includes(tag.id)}
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      tagIds: toggleTagId(draft.tagIds, tag.id),
+                    })
+                  }
+                />
+              ))}
+            </div>
+          </fieldset>
+        )}
         {fixedDirectorId ? (
           <fieldset>
             <legend>Режиссёр</legend>

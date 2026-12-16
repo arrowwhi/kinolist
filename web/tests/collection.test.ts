@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  collectionParams,
   defaultFilters,
+  directorFilters,
   groupMovies,
 } from '../src/features/collection/model.ts'
 import { contentCount } from '../src/entities/movie/metadata.ts'
@@ -18,6 +20,7 @@ const item = (id: number, added: string, watched?: string): UserMovie => ({
   status: watched ? 'watched' : 'want_to_watch',
   source: 'manual',
   review: '',
+  tags: [],
   movie: {
     id,
     title: `Film ${id}`,
@@ -105,4 +108,28 @@ test('source links are shown without scheme, www and trailing slash', () => {
     'instagram.com/reel/C8xQp2LsK1a',
   )
   assert.equal(shortUrl('http://instagr.am/p/abc'), 'instagr.am/p/abc')
+})
+test('collection params pin the page tag and otherwise use filter tags', () => {
+  const filters = { ...defaultFilters('want_to_watch'), tagIds: [3, 4] }
+  assert.deepEqual(
+    collectionParams('all', filters, '', { tagId: 7 }).tagIds,
+    [7],
+  )
+  assert.equal(
+    collectionParams('all', filters, '', { tagId: 7 }).status,
+    undefined,
+  )
+  const params = collectionParams('watched', filters, 'дюна', { genreId: 18 })
+  assert.deepEqual(params.tagIds, [3, 4])
+  assert.deepEqual(params.genreIds, [18])
+  assert.equal(params.status, 'watched')
+  assert.equal(params.query, 'дюна')
+  assert.deepEqual(
+    collectionParams('watched', directorFilters('watched'), '', {
+      directorId: 17,
+    }).directorIds,
+    [17],
+  )
+  assert.deepEqual(defaultFilters('watched').tagIds, [])
+  assert.deepEqual(directorFilters('all').tagIds, [])
 })

@@ -5,6 +5,7 @@ import {
   catalogPath,
   parseCatalogRoute,
   parsePeopleRoute,
+  parseTagRoute,
   peopleBase,
 } from '../src/shared/lib/navigation.ts'
 import { shellTabs } from '../src/widgets/app-shell/tabs.ts'
@@ -104,4 +105,28 @@ test('bottom bar has five sections in the design order and every tab opens its l
     kind: 'actor',
     page: 'list',
   })
+})
+
+test('tag routes are parsed and survive the hash', () => {
+  assert.deepEqual(parseTagRoute('/tags'), { page: 'list' })
+  assert.deepEqual(parseTagRoute('/tags/new'), { page: 'new' })
+  assert.deepEqual(parseTagRoute('/tags/12'), { page: 'movies', id: 12 })
+  assert.deepEqual(parseTagRoute('/tags/12/edit'), { page: 'edit', id: 12 })
+  for (const path of [
+    '/tags/0',
+    '/tags/abc',
+    '/tags/12/movies',
+    '/tags/new/edit',
+    '/tags/',
+    '/tagsx',
+  ])
+    assert.equal(parseTagRoute(path), null, path)
+  for (const route of [
+    '/tags',
+    '/tags/new?movie=5',
+    '/tags/3?status=all',
+    '/movie/5/tags',
+  ])
+    assert.equal(routeFromHash(`#${route}`), route)
+  assert.equal(routeFromHash('#tgWebAppData=x&tgWebAppVersion=8.0'), home)
 })

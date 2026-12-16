@@ -111,6 +111,68 @@ let items = [...movies, ...movies].map((movie, i) => ({
   added_at: '2026-11-05T10:00:00Z',
   watched_at: i < 4 ? undefined : '2026-11-05T11:00:00Z',
 }))
+// Личные теги из макета «Мои теги»; счётчики считаются по items.
+let tags = [
+  { id: 1, name: 'На вечер', emoji: '🌙', is_favorite: true },
+  { id: 2, name: 'Новогоднее', emoji: '🎄', is_favorite: true },
+  { id: 3, name: 'С друзьями', emoji: '🍿', is_favorite: false },
+  { id: 4, name: 'Пересмотреть', emoji: '🔁', is_favorite: false },
+  { id: 5, name: 'Мозговынос', emoji: '🤯', is_favorite: false },
+  { id: 6, name: 'Для родителей', emoji: '🏡', is_favorite: false },
+  {
+    id: 7,
+    name: 'Посмотреть с мамой на выходных',
+    emoji: '🏷️',
+    is_favorite: false,
+  },
+  { id: 8, name: 'Советовал Саша', emoji: '💬', is_favorite: false },
+]
+const movieTag = ({ id, name, emoji, is_favorite }) => ({
+  id,
+  name,
+  emoji,
+  is_favorite,
+})
+const initialTags = {
+  1: [1, 2, 4, 6, 7],
+  2: [1, 3],
+  3: [5],
+  5: [1, 2],
+  6: [8, 3],
+  7: [1, 4],
+}
+for (const item of items)
+  item.tags = (initialTags[item.id] ?? []).map((id) =>
+    movieTag(tags.find((t) => t.id === id)),
+  )
+const tagStats = (tag) => {
+  const tagged = items.filter((x) => x.tags.some((t) => t.id === tag.id))
+  return {
+    ...tag,
+    want_to_watch_count: tagged.filter((x) => x.status === 'want_to_watch')
+      .length,
+    watched_count: tagged.filter((x) => x.status === 'watched').length,
+  }
+}
+// Порядок сервера: избранные, затем по числу фильмов, затем по названию.
+const sortedTags = () =>
+  tags
+    .map(tagStats)
+    .sort(
+      (a, b) =>
+        Number(b.is_favorite) - Number(a.is_favorite) ||
+        b.want_to_watch_count +
+          b.watched_count -
+          (a.want_to_watch_count + a.watched_count) ||
+        a.name.localeCompare(b.name, 'ru'),
+    )
+const syncMovieTags = () => {
+  for (const item of items)
+    item.tags = item.tags
+      .map((t) => tags.find((x) => x.id === t.id))
+      .filter(Boolean)
+      .map(movieTag)
+}
 const jobs = new Map()
 const send = (res, code, body) => {
   res.writeHead(code, { 'Content-Type': 'application/json' })
@@ -259,7 +321,12 @@ http
           res,
           200,
           fixture === 'empty'
-            ? { total_count: 0, want_to_watch_count: 0, watched_count: 0 }
+            ? {
+                total_count: 0,
+                want_to_watch_count: 0,
+                watched_count: 0,
+                tag_count: 0,
+              }
             : {
                 total_count: items.length,
                 want_to_watch_count: items.filter(
@@ -267,8 +334,102 @@ http
                 ).length,
                 watched_count: items.filter((x) => x.status === 'watched')
                   .length,
+                tag_count: tags.length,
               },
         )
+      }
+      if (p === '/api/v1/tags' && req.method === 'GET')
+        return send(res, 200, {
+          items: fixture === 'empty' ? [] : sortedTags(),
+        })
+      // Как на сервере: название без пробелов по краям, дубль — без учёта
+      // регистра, пустой эмодзи — 🏷️, у нового тега счётчики 0.
+      const nameTaken = (name, except) =>
+        tags.some(
+          (t) => t.id !== except && t.name.toLowerCase() === name.toLowerCase(),
+        )
+      const invalidName = (name) =>
+        !name || [...name].length > 30
+          ? send(res, 400, {
+              code: 'invalid_tag_name',
+              message: 'Название тега — от 1 до 30 символов',
+            }) || true
+          : false
+      if (p === '/api/v1/tags' && req.method === 'POST') {
+        const name = String(body.name ?? '').trim()
+        if (invalidName(name)) return
+        if (nameTaken(name))
+          return send(res, 409, {
+            code: 'tag_already_exists',
+            message: 'Tag already exists',
+          })
+        if (tags.length >= 100)
+          return send(res, 409, {
+            code: 'tag_limit_reached',
+            message: 'Tag limit reached',
+          })
+        const tag = {
+          id: Math.max(0, ...tags.map((t) => t.id)) + 1,
+          name,
+          emoji: body.emoji || '🏷️',
+          is_favorite: Boolean(body.is_favorite),
+        }
+        tags.push(tag)
+        return send(res, 201, tagStats(tag))
+      }
+      const tagMatch = p.match(/^\/api\/v1\/tags\/(\d+)$/)
+      if (tagMatch) {
+        const tag = tags.find((t) => t.id === +tagMatch[1])
+        if (!tag)
+          return send(res, 404, {
+            code: 'tag_not_found',
+            message: 'Тег не найден',
+          })
+        if (req.method === 'DELETE') {
+          tags = tags.filter((t) => t !== tag)
+          syncMovieTags()
+          return send(res, 204)
+        }
+        if (req.method === 'PATCH') {
+          if (!['name', 'emoji', 'is_favorite'].some((key) => key in body))
+            return send(res, 400, {
+              code: 'empty_update',
+              message: 'Нечего обновлять',
+            })
+          if ('name' in body) {
+            const name = String(body.name).trim()
+            if (invalidName(name)) return
+            if (nameTaken(name, tag.id))
+              return send(res, 409, {
+                code: 'tag_already_exists',
+                message: 'Tag already exists',
+              })
+            tag.name = name
+          }
+          if ('emoji' in body) tag.emoji = body.emoji || '🏷️'
+          if ('is_favorite' in body) tag.is_favorite = Boolean(body.is_favorite)
+          syncMovieTags()
+        }
+        return send(res, 200, tagStats(tag))
+      }
+      const movieTagsMatch = p.match(/^\/api\/v1\/movies\/(\d+)\/tags$/)
+      if (movieTagsMatch && req.method === 'PUT') {
+        const item = items.find((x) => x.id === +movieTagsMatch[1])
+        if (!item)
+          return send(res, 404, {
+            code: 'movie_not_found',
+            message: 'Запись не найдена',
+          })
+        const ids = body.tag_ids ?? []
+        if (ids.some((id) => !tags.some((t) => t.id === id)))
+          return send(res, 400, {
+            code: 'unknown_tag',
+            message: 'Неизвестный тег',
+          })
+        item.tags = sortedTags()
+          .filter((t) => ids.includes(t.id))
+          .map(movieTag)
+        return send(res, 200, item)
       }
       if (p === '/api/v1/genres')
         return send(res, 200, {
@@ -344,6 +505,7 @@ http
           user_rating: body.user_rating || 0,
           review: body.review || '',
           note: '',
+          tags: [],
           source: 'manual',
           added_at: new Date().toISOString(),
           watched_at:
@@ -404,6 +566,10 @@ http
             .split(',')
             .filter(Boolean)
             .map(Number)
+        const tagIds = (url.searchParams.get('tag_ids') || '')
+          .split(',')
+          .filter(Boolean)
+          .map(Number)
         if (query === 'ошибка')
           return send(res, 503, {
             code: 'test',
@@ -413,7 +579,8 @@ http
           (x) =>
             (!url.searchParams.get('status') ||
               x.status === url.searchParams.get('status')) &&
-            (!ids.length || x.movie.genres.some((g) => ids.includes(g.id))),
+            (!ids.length || x.movie.genres.some((g) => ids.includes(g.id))) &&
+            (!tagIds.length || x.tags.some((t) => tagIds.includes(t.id))),
         )
         const rated = filtered.filter(
             (x) => x.status === 'watched' && x.user_rating,
@@ -530,6 +697,7 @@ http
             user_rating: body.user_rating || 0,
             review: body.review || '',
             note: '',
+            tags: [],
             source: 'manual',
             added_at: new Date().toISOString(),
             watched_at:

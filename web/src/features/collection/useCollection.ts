@@ -2,23 +2,29 @@ import { useState } from 'react'
 import { api } from '../../api/client'
 import type { MovieList } from '../../api/types'
 import { usePaginated } from '../../shared/hooks/usePaginated'
-import type { CollectionFilters, CollectionStatus } from './model'
+import { collectionParams } from './model'
+import type {
+  CollectionFilters,
+  CollectionStatus,
+  CollectionScope,
+} from './model'
 export function useCollection(
   status: CollectionStatus,
   filters: CollectionFilters,
   query: string,
   revision: number,
-  fixedGenre?: number,
-  fixedDirector?: number,
+  scope: CollectionScope = {},
 ) {
   const summaryKey = JSON.stringify([
     status,
     filters.genreIds,
     filters.mediaType,
     revision,
-    fixedGenre,
-    fixedDirector,
+    scope.genreId,
+    scope.directorId,
+    scope.tagId,
     filters.directors,
+    filters.tagIds,
   ])
   const [summaryState, setSummaryState] = useState<{
     key: string
@@ -33,22 +39,13 @@ export function useCollection(
     filters.order,
     query,
     revision,
-    fixedGenre,
-    fixedDirector,
+    scope.genreId,
+    scope.directorId,
+    scope.tagId,
     filters.directors,
+    filters.tagIds,
   ])
-  const params = {
-    status: status === 'all' ? undefined : status,
-    mediaType: filters.mediaType,
-    genreIds: fixedGenre ? [fixedGenre] : filters.genreIds,
-    query,
-    directorIds: fixedDirector
-      ? [fixedDirector]
-      : filters.directors?.map((d) => d.id),
-    sort: filters.sort,
-    order: filters.order,
-    limit: 30,
-  }
+  const params = collectionParams(status, filters, query, scope)
   const list = usePaginated(
     (offset, signal) => api.listMovies({ ...params, offset }, signal),
     key,
