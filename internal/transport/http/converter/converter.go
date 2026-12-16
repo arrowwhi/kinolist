@@ -8,6 +8,7 @@ import (
 
 	"github.com/arrowwhi/kinolist/internal/domain/enrichment"
 	"github.com/arrowwhi/kinolist/internal/domain/movie"
+	"github.com/arrowwhi/kinolist/internal/domain/tag"
 	"github.com/arrowwhi/kinolist/internal/domain/user"
 	"github.com/arrowwhi/kinolist/internal/transport/http/dto"
 	"github.com/arrowwhi/kinolist/internal/usecase/collection"
@@ -59,11 +60,41 @@ func UserMovie(um movie.UserMovie) dto.UserMovie {
 		UserRating: um.UserRating, Note: um.Note, Review: um.Review,
 		Source: string(um.Source), SourceURL: um.SourceURL,
 		AddedAt: um.AddedAt.UTC().Format(time.RFC3339),
+		Tags:    TagRefs(um.Tags),
 	}
 	if um.WatchedAt != nil {
 		out.WatchedAt = um.WatchedAt.UTC().Format(time.RFC3339)
 	}
 	return out
+}
+
+// TagRefs — теги карточки; всегда непустой срез, чтобы в JSON был [].
+func TagRefs(tags []tag.Tag) []dto.TagRef {
+	out := make([]dto.TagRef, 0, len(tags))
+	for _, t := range tags {
+		out = append(out, dto.TagRef{ID: t.ID, Name: t.Name, Emoji: t.Emoji, IsFavorite: t.IsFavorite})
+	}
+	return out
+}
+
+func Tag(t tag.Tag) dto.Tag {
+	return dto.Tag{
+		ID: t.ID, Name: t.Name, Emoji: t.Emoji, IsFavorite: t.IsFavorite,
+		WantToWatchCount: t.WantToWatchCount, WatchedCount: t.WatchedCount,
+	}
+}
+
+func TagList(tags []tag.Tag) dto.TagList {
+	items := make([]dto.Tag, 0, len(tags))
+	for _, t := range tags {
+		items = append(items, Tag(t))
+	}
+	return dto.TagList{Items: items}
+}
+
+// TagUpdate переводит PATCH-тело тега в доменное изменение.
+func TagUpdate(req dto.UpdateTagRequest) tag.Update {
+	return tag.Update{Name: req.Name, Emoji: req.Emoji, IsFavorite: req.IsFavorite}
 }
 
 func MovieList(p collection.Page) dto.MovieList {

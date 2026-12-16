@@ -44,7 +44,7 @@ func statisticsInitData() string {
 }
 
 func TestStatisticsHTTPScopesUserAndIgnoresListParameters(t *testing.T) {
-	for _, stats := range []movie.Statistics{{}, {TotalCount: 42, WantToWatchCount: 24, WatchedCount: 18}} {
+	for _, stats := range []movie.Statistics{{}, {TotalCount: 42, WantToWatchCount: 24, WatchedCount: 18, TagCount: 5}} {
 		uc := &statisticsStub{stats: stats}
 		handler := NewMovie(uc)
 		authenticated := middleware.TelegramAuth("test-token", func(context.Context, middleware.Identity) (int64, error) { return 7, nil })(http.HandlerFunc(handler.Statistics))
@@ -56,7 +56,7 @@ func TestStatisticsHTTPScopesUserAndIgnoresListParameters(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}
-		if w.Code != 200 || uc.calls != 1 || len(got) != 3 || got["total_count"] != stats.TotalCount || got["want_to_watch_count"] != stats.WantToWatchCount || got["watched_count"] != stats.WatchedCount {
+		if w.Code != 200 || uc.calls != 1 || len(got) != 4 || got["tag_count"] != stats.TagCount || got["total_count"] != stats.TotalCount || got["want_to_watch_count"] != stats.WantToWatchCount || got["watched_count"] != stats.WatchedCount {
 			t.Fatalf("response: %d %s", w.Code, w.Body.String())
 		}
 		if w.Header().Get("Cache-Control") != "no-store" {

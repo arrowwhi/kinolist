@@ -58,6 +58,8 @@ type UserMovie struct {
 	SourceURL  string `json:"source_url,omitempty"`
 	AddedAt    string `json:"added_at"`
 	WatchedAt  string `json:"watched_at,omitempty"`
+	// Tags всегда массив: пустой [], если тегов нет.
+	Tags []TagRef `json:"tags"`
 }
 
 type MovieList struct {
@@ -143,10 +145,51 @@ type GenreStats struct {
 	WatchedCount     int `json:"watched_count"`
 }
 
+// Tag — личный тег пользователя со счётчиками записей коллекции по статусам.
+type Tag struct {
+	ID               int64  `json:"id"`
+	Name             string `json:"name"`
+	Emoji            string `json:"emoji"`
+	IsFavorite       bool   `json:"is_favorite"`
+	WantToWatchCount int    `json:"want_to_watch_count"`
+	WatchedCount     int    `json:"watched_count"`
+}
+
+// TagRef — тег в составе карточки фильма, без счётчиков.
+type TagRef struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	Emoji      string `json:"emoji"`
+	IsFavorite bool   `json:"is_favorite"`
+}
+
+type TagList struct {
+	Items []Tag `json:"items"`
+}
+
+type CreateTagRequest struct {
+	Name       string  `json:"name"`
+	Emoji      *string `json:"emoji"`
+	IsFavorite *bool   `json:"is_favorite"`
+}
+
+// UpdateTagRequest — частичное изменение; отсутствующие поля не трогаются.
+type UpdateTagRequest struct {
+	Name       *string `json:"name"`
+	Emoji      *string `json:"emoji"`
+	IsFavorite *bool   `json:"is_favorite"`
+}
+
+// SetMovieTagsRequest — полный набор тегов записи; nil — поле не передано.
+type SetMovieTagsRequest struct {
+	TagIDs *[]int64 `json:"tag_ids"`
+}
+
 type Statistics struct {
 	TotalCount       int `json:"total_count"`
 	WantToWatchCount int `json:"want_to_watch_count"`
 	WatchedCount     int `json:"watched_count"`
+	TagCount         int `json:"tag_count"`
 }
 
 // Preview identities have external IDs; an internal ID is assigned on confirmation.

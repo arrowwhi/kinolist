@@ -35,6 +35,7 @@ paths:
         Все фильмы и сериалы текущего пользователя, без фильтров и поиска.
         Сериал считается одной записью независимо от числа сезонов.
         total_count = want_to_watch_count + watched_count.
+        tag_count — число личных тегов пользователя.
         Пустая коллекция возвращает нули. Параметры запроса не учитываются.
       responses:
         '200':
@@ -420,6 +421,7 @@ paths:
       summary: Коллекция пользователя
       parameters:
         - $ref: '#/components/parameters/DirectorIDs'
+        - $ref: '#/components/parameters/TagIDs'
         - name: media_type
           in: query
           description: Тип контента; отсутствие означает фильмы и сериалы вместе
@@ -563,6 +565,117 @@ paths:
         '204': { description: Удалён }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /movies/{id}/tags:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64 }
+    put:
+      summary: Заменить набор тегов записи коллекции
+      description: |
+        Набор заменяется целиком: пустой массив снимает все теги, дубли id
+        схлопываются. Несуществующий или чужой тег (а также id ≤ 0 или больше
+        100 уникальных id) — 400
+        unknown_tag; чужая или несуществующая запись — 404 movie_not_found.
+        Тело без tag_ids (или tag_ids: null) — 400 bad_request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetMovieTagsRequest' }
+      responses:
+        '200':
+          description: Карточка с обновлёнными тегами
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserMovie' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /tags:
+    get:
+      summary: Все теги текущего пользователя
+      description: |
+        Порядок: is_favorite desc, затем число записей с тегом
+        (want_to_watch_count + watched_count) desc, затем название asc.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Создать тег
+      description: |
+        name — 1..30 символов после trim, без управляющих символов, уникально у пользователя без учёта
+        регистра (дубль — 409 tag_already_exists). emoji — один эмодзи;
+        отсутствует или пустой — сервер ставит 🏷️. Не больше 100 тегов на
+        пользователя (иначе 409 tag_limit_reached). Новый тег — с нулевыми
+        счётчиками.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTagRequest' }
+      responses:
+        '201':
+          description: Создан
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tag' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /tags/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64 }
+    get:
+      summary: Тег со счётчиками
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tag' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      summary: Изменить название, эмодзи или избранное
+      description: |
+        Любое непустое подмножество полей; пустое тело — 400 empty_update.
+        Отсутствующее поле не меняется, emoji "" — 🏷️. Переименование в своё
+        же название с другим регистром разрешено. Ответ — с актуальными
+        счётчиками.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTagRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tag' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      summary: Удалить тег
+      description: Связи с записями коллекции удаляются, сами записи остаются.
+      responses:
+        '204': { description: Удалён }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /jobs:
     post:
       summary: Начать поиск фильма
@@ -686,6 +799,11 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Конфликт (tag_already_exists, tag_limit_reached)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     BadGateway:
       description: Внешний каталог недоступен
       content:
@@ -701,6 +819,15 @@ components:
         жанрами и типом. Для /genres применяется только при scope=collection.
         Каждая работа учитывается один раз, даже если выбраны два её режиссёра.
       schema: { type: string, example: "17,25" }
+    TagIDs:
+      name: tag_ids
+      in: query
+      description: |
+        ID тегов через запятую (до 200). OR между тегами, AND с жанрами,
+        режиссёрами, статусом и типом. Запись с двумя выбранными тегами
+        учитывается один раз; summary тоже учитывает фильтр. Чужие id
+        ничего не находят, невалидное значение — 400 bad_request.
+      schema: { type: string, example: "3,12" }
 
   schemas:
     DirectorOverview:
@@ -977,7 +1104,7 @@ components:
 
     UserMovie:
       type: object
-      required: [id, movie, status, source, added_at]
+      required: [id, movie, status, source, added_at, tags]
       properties:
         id: { type: integer, format: int64 }
         movie: { $ref: '#/components/schemas/Movie' }
@@ -989,6 +1116,74 @@ components:
         source_url: { type: string }
         added_at: { type: string, format: date-time }
         watched_at: { type: string, format: date-time }
+        tags:
+          type: array
+          description: Теги записи в порядке GET /tags; пустой массив, если тегов нет
+          items: { $ref: '#/components/schemas/TagRef' }
+
+    Tag:
+      type: object
+      required: [id, name, emoji, is_favorite, want_to_watch_count, watched_count]
+      properties:
+        id: { type: integer, format: int64, example: 12 }
+        name: { type: string, minLength: 1, maxLength: 30, example: Новогоднее }
+        emoji: { type: string, example: 🎄 }
+        is_favorite: { type: boolean, example: true }
+        want_to_watch_count:
+          type: integer
+          minimum: 0
+          example: 4
+          description: Записи коллекции с тегом в статусе want_to_watch (фильмы и сериалы вместе)
+        watched_count:
+          type: integer
+          minimum: 0
+          example: 3
+          description: Записи коллекции с тегом в статусе watched
+
+    TagRef:
+      type: object
+      required: [id, name, emoji, is_favorite]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        emoji: { type: string }
+        is_favorite: { type: boolean }
+
+    TagList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Tag' }
+
+    CreateTagRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, description: 1..30 символов после trim, без управляющих символов }
+        emoji: { type: string, description: Один эмодзи; пустой или отсутствует — 🏷️ }
+        is_favorite: { type: boolean, default: false }
+
+    UpdateTagRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        emoji: { type: string, description: '"" — 🏷️' }
+        is_favorite: { type: boolean }
+
+    SetMovieTagsRequest:
+      type: object
+      required: [tag_ids]
+      additionalProperties: false
+      properties:
+        tag_ids:
+          type: array
+          items: { type: integer, format: int64 }
+          example: [3, 12]
 
     MovieList:
       type: object
@@ -1100,15 +1295,16 @@ components:
 
     Statistics:
       type: object
-      required: [total_count, want_to_watch_count, watched_count]
+      required: [total_count, want_to_watch_count, watched_count, tag_count]
       properties:
         total_count: { type: integer, minimum: 0, example: 42 }
         want_to_watch_count: { type: integer, minimum: 0, example: 24 }
         watched_count: { type: integer, minimum: 0, example: 18 }
+        tag_count: { type: integer, minimum: 0, example: 5, description: Число тегов пользователя }
 
     CollectionSummary:
       type: object
-      description: Статус, тип контента и жанры учитываются; q, limit и offset игнорируются. Средняя только по просмотренным с оценкой.
+      description: Статус, тип контента, жанры, режиссёры и теги учитываются; q, limit и offset игнорируются. Средняя только по просмотренным с оценкой.
       required: [movie_count, rated_count, average_user_rating]
       properties:
         movie_count: { type: integer }

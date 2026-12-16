@@ -144,7 +144,7 @@ func (h *Movie) Genres(w http.ResponseWriter, r *http.Request) {
 			writeError(w, r, user.ErrInvalidTelegram)
 			return
 		}
-		ids, err := parseDirectorIDs(r.URL.Query().Get("director_ids"))
+		ids, err := parseIDs(r.URL.Query().Get("director_ids"))
 		if err != nil {
 			writeError(w, r, err)
 			return
@@ -203,7 +203,11 @@ func parseFilter(r *http.Request, userID int64) (movie.Filter, error) {
 	}
 
 	var err error
-	f.DirectorIDs, err = parseDirectorIDs(q.Get("director_ids"))
+	f.DirectorIDs, err = parseIDs(q.Get("director_ids"))
+	if err != nil {
+		return movie.Filter{}, err
+	}
+	f.TagIDs, err = parseIDs(q.Get("tag_ids"))
 	if err != nil {
 		return movie.Filter{}, err
 	}
@@ -260,5 +264,6 @@ func (h *Movie) Statistics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, dto.Statistics{
 		TotalCount: stats.TotalCount, WantToWatchCount: stats.WantToWatchCount, WatchedCount: stats.WatchedCount,
+		TagCount: stats.TagCount,
 	})
 }

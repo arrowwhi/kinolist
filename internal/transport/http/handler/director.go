@@ -62,7 +62,9 @@ func (h *Movie) GetDirector(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, converter.DirectorStats(d))
 }
 
-func parseDirectorIDs(raw string) ([]int64, error) {
+// parseIDs разбирает список положительных id через запятую (director_ids,
+// tag_ids): не больше movie.MaxLimit, дубли схлопываются.
+func parseIDs(raw string) ([]int64, error) {
 	if raw == "" {
 		return nil, nil
 	}

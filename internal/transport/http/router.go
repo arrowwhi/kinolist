@@ -25,6 +25,7 @@ type RouterDeps struct {
 	Jobs        *handler.Enrichment
 	Directors   *handler.Directors
 	Actors      *handler.Actors
+	Tags        *handler.Tags
 	Health      *handler.Health
 	WebAssets   fs.FS
 	// ResolveUser превращает подтверждённую Telegram личность во внутренний
@@ -83,12 +84,20 @@ func NewRouter(d RouterDeps) http.Handler {
 		// Карточка работы прямо из каталога: фильмография режиссёра.
 		api.Get("/catalog/{provider}/{media_type}/{external_id}", d.Jobs.CatalogTitle)
 
+		// Личные теги пользователя.
+		api.Get("/tags", d.Tags.List)
+		api.Post("/tags", d.Tags.Create)
+		api.Get("/tags/{id}", d.Tags.Get)
+		api.Patch("/tags/{id}", d.Tags.Update)
+		api.Delete("/tags/{id}", d.Tags.Delete)
+
 		api.Route("/movies", func(m chi.Router) {
 			m.Get("/", d.Movies.List)
 			m.Post("/", d.Jobs.AddFromCatalog)
 			m.Get("/{id}", d.Movies.Get)
 			m.Patch("/{id}", d.Movies.Update)
 			m.Delete("/{id}", d.Movies.Delete)
+			m.Put("/{id}/tags", d.Tags.SetMovieTags)
 		})
 
 		api.Route("/jobs", func(j chi.Router) {
