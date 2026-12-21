@@ -114,7 +114,7 @@ func Run(ctx context.Context, envFile string) error {
 		Titles: []actorsuc.TitleCatalog{primaryCatalog}, WorksTTL: cfg.Actors.WorksTTL,
 	}
 	if cfg.Kinopoisk.Enabled() {
-		kinopoiskClient := kinopoisk.New(cfg.Kinopoisk)
+		kinopoiskClient := kinopoisk.New(cfg.Kinopoisk).WithCastResolver(primaryCatalog)
 		enrichDeps.Fallback = kinopoiskClient
 		directorDeps.Names = kinopoiskClient
 		actorDeps.Names = kinopoiskClient

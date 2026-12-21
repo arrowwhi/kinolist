@@ -189,9 +189,15 @@ func (c creditsResponse) directors(mt movie.MediaType) []movie.Director {
 	return out
 }
 
-// cast — первые movie.MaxCast актёров в порядке титров. Один человек с
-// несколькими персонажами — одна строка с персонажами через « / ».
+// cast — первые movie.MaxCast актёров в порядке титров.
 func (c creditsResponse) cast() []movie.CastMember {
+	all := c.fullCast()
+	return all[:min(len(all), movie.MaxCast)]
+}
+
+// fullCast — весь актёрский состав в порядке титров. Один человек с
+// несколькими персонажами — одна строка с персонажами через « / ».
+func (c creditsResponse) fullCast() []movie.CastMember {
 	type entry struct {
 		member movie.CastMember
 		order  int
@@ -227,9 +233,9 @@ func (c creditsResponse) cast() []movie.CastMember {
 		}})
 	}
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].order < entries[j].order })
-	out := make([]movie.CastMember, 0, min(len(entries), movie.MaxCast))
-	for i := 0; i < len(entries) && i < movie.MaxCast; i++ {
-		out = append(out, entries[i].member)
+	out := make([]movie.CastMember, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, e.member)
 	}
 	return out
 }

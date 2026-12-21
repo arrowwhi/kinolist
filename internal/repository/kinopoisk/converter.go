@@ -48,6 +48,7 @@ type filmDetails struct {
 	KinopoiskID  int32   `json:"kinopoiskId"`
 	NameRU       string  `json:"nameRu"`
 	NameOriginal string  `json:"nameOriginal"`
+	IMDbID       string  `json:"imdbId"`
 	Year         int16   `json:"year"`
 	Description  string  `json:"description"`
 	PosterURL    string  `json:"posterUrl"`
