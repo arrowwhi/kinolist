@@ -24,6 +24,20 @@ type Client struct {
 	http    *http.Client
 	baseURL string
 	apiKey  string
+	cast    CastResolver
+}
+
+// CastResolver отдаёт полный актёрский состав той же работы из TMDB по
+// IMDb id. Порт объявлен здесь, на стороне потребителя.
+type CastResolver interface {
+	CastByIMDb(ctx context.Context, imdbID string, mediaType movie.MediaType) ([]movie.CastMember, error)
+}
+
+// WithCastResolver включает сопоставление состава с TMDB: актёры, которые
+// там есть, заводятся по TMDB id и не дублируют уже известных людей.
+func (c *Client) WithCastResolver(r CastResolver) *Client {
+	c.cast = r
+	return c
 }
 
 func New(cfg config.Kinopoisk) *Client {
@@ -110,7 +124,21 @@ func (c *Client) Details(ctx context.Context, externalID int32, mediaTypes ...mo
 		}
 	}
 	c.loadStaff(ctx, externalID, &d)
+	c.matchCast(ctx, resp.IMDbID, &d)
 	return d, nil
+}
+
+// matchCast привязывает состав к людям TMDB. Сбой TMDB не мешает
+// добавлению: состав остаётся составом Кинопоиска.
+func (c *Client) matchCast(ctx context.Context, imdbID string, d *movie.Candidate) {
+	if c.cast == nil || !d.CastLoaded || len(d.Cast) == 0 || imdbID == "" {
+		return
+	}
+	tmdbCast, err := c.cast.CastByIMDb(ctx, imdbID, d.MediaType)
+	if err != nil {
+		return
+	}
+	d.Cast = movie.MatchCastWithTMDB(d.Cast, tmdbCast)
 }
 
 func (c *Client) get(ctx context.Context, path string, params url.Values, out any) error {

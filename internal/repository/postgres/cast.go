@@ -13,7 +13,8 @@ import (
 
 // replaceCast переписывает актёрский состав работы и отмечает, что он
 // загружен. Актёры заводятся в справочнике по внешнему id, имя никогда не
-// сливает разных людей.
+// сливает разных людей. Актёр, у которого известны оба id, заводится по
+// TMDB id; его прежняя строка только с kinopoisk_id сливается в TMDB-строку.
 func (r *MovieRepository) replaceCast(ctx context.Context, movieID int64, cast []movie.CastMember) error {
 	ctx = queryName(ctx, "movie.replace_cast")
 
@@ -54,7 +55,7 @@ func (r *MovieRepository) replaceCast(ctx context.Context, movieID int64, cast [
 		// Кинопоиск отдаёт русские имена, TMDB в credits — обычно латиницу.
 		source := movie.NameSourceTMDB
 		switch {
-		case column == columnKinopoiskID:
+		case c.KinopoiskID > 0:
 			source = movie.NameSourceKinopoisk
 		case movie.HasCyrillic(name):
 			source = movie.NameSourceTMDBTranslation
@@ -71,6 +72,11 @@ func (r *MovieRepository) replaceCast(ctx context.Context, movieID int64, cast [
 		var id int64
 		if err := q.QueryRow(ctx, sql, externalID, name, strings.TrimSpace(c.OriginalName), source, c.ProfilePath).Scan(&id); err != nil {
 			return fmt.Errorf("upsert actor: %w", err)
+		}
+		if column == columnTMDBID && c.KinopoiskID > 0 {
+			if err := (personStore{tx: r.tx, dir: actorDirectory}).attachKinopoisk(ctx, id, c.KinopoiskID); err != nil {
+				return err
+			}
 		}
 		if _, err := q.Exec(ctx, `INSERT INTO movie_actors (movie_id, actor_id, character, position) VALUES ($1, $2, $3, $4)
  ON CONFLICT DO NOTHING`, movieID, id, c.Character, position); err != nil {
