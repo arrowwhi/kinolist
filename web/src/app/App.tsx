@@ -31,7 +31,7 @@ import { GenresPage } from '../pages/genres/GenresPage'
 import { FiltersPage } from '../pages/filters/FiltersPage'
 import { MoviePage } from '../pages/movie/MoviePage'
 import { NotePage } from '../pages/movie/NotePage'
-import { RatePage } from '../pages/movie/RatePage'
+import { RatePage, type RateDraft } from '../pages/movie/RatePage'
 import { AddMoviePage } from '../pages/add-movie/AddMoviePage'
 import { CatalogMoviePage } from '../pages/catalog/CatalogMoviePage'
 import { useRecentCandidates } from '../features/add-movie/useRecentCandidates'
@@ -62,6 +62,8 @@ export function App() {
   // Черновики выбора тегов фильма по id фильма: переживают переход
   // к созданию нового тега.
   const [tagDrafts, setTagDrafts] = useState<Record<number, number[]>>({})
+  // Оценка и отзыв с экрана оценки — на время создания тега оттуда же.
+  const [rateDrafts, setRateDrafts] = useState<Record<number, RateDraft>>({})
   const path = location.split('?')[0]
   const params = new URLSearchParams(location.split('?')[1])
   const goHome = useCallback(() => navigate(home, true), [navigate])
@@ -184,7 +186,20 @@ export function App() {
       ) : routeMatch[2] === 'note' ? (
         <NotePage {...props} />
       ) : routeMatch[2] === 'rate' ? (
-        <RatePage {...props} />
+        <RatePage
+          {...props}
+          draft={rateDrafts[props.id]}
+          tagDraft={tagDrafts[props.id]}
+          onDraft={(draft) =>
+            setRateDrafts((previous) => {
+              const next = { ...previous }
+              if (draft) next[props.id] = draft
+              else delete next[props.id]
+              return next
+            })
+          }
+          onTagDraft={(ids) => setTagDraft(props.id, ids)}
+        />
       ) : (
         <MoviePage {...props} revision={revision} />
       )

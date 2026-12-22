@@ -14,6 +14,8 @@ import { Button } from '../../shared/ui/Button'
 import { ErrorState, InlineError, SkeletonList } from '../../shared/ui/Feedback'
 import { useOpenActor } from '../../features/actors/useOpenActor'
 import { useOpenDirector } from '../../features/directors/useOpenDirector'
+import { tagsApi } from '../../api/tags'
+import { attachTags, tagsNotSaved } from '../../features/tags/attach'
 
 // Карточка тайтла из каталога, которого ещё нет в коллекции (экраны
 // «Каталог / не в коллекции» и «Каталог / скоро»): выглядит как экран
@@ -42,6 +44,8 @@ export function CatalogMoviePage({
     `${provider}:${mediaType}:${externalId}`,
   )
   const movie = resource.data
+  // Теги для формы оценки; не загрузились — форма остаётся без блока «Теги».
+  const tags = useResource((signal) => tagsApi.listTags(signal), 'tags')
   const mutation = useMutation()
   const actor = useOpenActor(navigate)
   const openDirector = useOpenDirector(navigate)
@@ -54,18 +58,20 @@ export function CatalogMoviePage({
 
   const save = (
     options: Pick<AddFromCatalog, 'status' | 'user_rating' | 'review'>,
+    tagIds: number[] = [],
   ) =>
     void mutation.execute(
-      async (): Promise<{ added: UserMovie } | { existing: number }> => {
+      async (): Promise<
+        { added: UserMovie; tagged: boolean } | { existing: number }
+      > => {
         try {
-          return {
-            added: await catalogApi.add({
-              provider,
-              external_id: externalId,
-              media_type: mediaType,
-              ...options,
-            }),
-          }
+          const added = await catalogApi.add({
+            provider,
+            external_id: externalId,
+            media_type: mediaType,
+            ...options,
+          })
+          return { added, tagged: await attachTags(added.id, tagIds) }
         } catch (error) {
           if (error instanceof RequestError && error.existingUserMovieId)
             return { existing: error.existingUserMovieId }
@@ -79,9 +85,11 @@ export function CatalogMoviePage({
           return
         }
         changed(
-          result.added.status === 'watched'
-            ? 'Просмотр сохранён'
-            : `«${movie?.title ?? result.added.movie.title}» — в «На потом»`,
+          !result.tagged
+            ? tagsNotSaved
+            : result.added.status === 'watched'
+              ? 'Просмотр сохранён'
+              : `«${movie?.title ?? result.added.movie.title}» — в «На потом»`,
         )
         navigate(`/movie/${result.added.id}`, true)
       },
@@ -122,14 +130,18 @@ export function CatalogMoviePage({
       ) : rating ? (
         <RatingForm
           title={`${movie.title} · ${movieMetadata(movie)}`}
+          tags={tags.data?.items}
           busy={mutation.busy}
           error={mutation.error}
-          onSave={(value, review) =>
-            save({
-              status: 'watched',
-              user_rating: value || undefined,
-              review,
-            })
+          onSave={(value, review, tagIds) =>
+            save(
+              {
+                status: 'watched',
+                user_rating: value || undefined,
+                review,
+              },
+              tagIds,
+            )
           }
         />
       ) : (

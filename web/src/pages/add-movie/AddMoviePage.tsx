@@ -1,4 +1,7 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { tagsApi } from '../../api/tags'
+import { attachTags, tagsNotSaved } from '../../features/tags/attach'
+import { useResource } from '../../shared/hooks/useResource'
 import type { Candidate, UserMovie } from '../../api/types'
 import type { Navigate } from '../../shared/lib/navigation'
 import type { RecentCandidate } from '../../features/add-movie/useRecentCandidates'
@@ -36,9 +39,20 @@ export function AddMoviePage({
   remember: (input: string, candidates: Candidate[]) => void
 }) {
   const queryId = useId()
-  const onAdded = (item: UserMovie) => {
+  // Теги для формы оценки; не загрузились — форма остаётся без блока «Теги».
+  const tags = useResource((signal) => tagsApi.listTags(signal), 'tags')
+  // Теги, отмеченные на форме оценки: ставятся сразу после добавления.
+  const chosenTags = useRef<number[]>([])
+  const [tagging, setTagging] = useState(false)
+  const onAdded = async (item: UserMovie) => {
+    setTagging(true)
+    const tagged = await attachTags(item.id, chosenTags.current)
     changed(
-      item.status === 'watched' ? 'Просмотр сохранён' : 'Добавлено в коллекцию',
+      !tagged
+        ? tagsNotSaved
+        : item.status === 'watched'
+          ? 'Просмотр сохранён'
+          : 'Добавлено в коллекцию',
     )
     navigate(`/movie/${item.id}`, true)
   }
@@ -166,11 +180,13 @@ export function AddMoviePage({
       {rating && flow.movie ? (
         <RatingForm
           title={`${flow.movie.title} · ${movieMetadata(flow.movie)}`}
-          busy={flow.busy}
+          tags={tags.data?.items}
+          busy={flow.busy || tagging}
           error={flow.error}
-          onSave={(value, review) =>
+          onSave={(value, review, tagIds) => {
+            chosenTags.current = tagIds
             void flow.confirm({ status: 'watched', user_rating: value, review })
-          }
+          }}
         />
       ) : !flow.job || (candidates.length > 0 && !flow.candidate) ? (
         <>
@@ -304,7 +320,13 @@ export function AddMoviePage({
             <Button onClick={flow.openExisting}>Открыть в коллекции</Button>
           ) : flow.movie ? (
             <div className="stack">
-              <Button busy={flow.busy} onClick={() => void flow.confirm()}>
+              <Button
+                busy={flow.busy}
+                onClick={() => {
+                  chosenTags.current = []
+                  void flow.confirm()
+                }}
+              >
                 ＋ Сохранить на потом
               </Button>
               <Button
